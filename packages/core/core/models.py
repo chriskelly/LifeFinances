@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from core.accounts import Account
 from core.job import Job
 from core.social_security import PersonSocialSecurityConfig
 from core.streams import TimedStream
@@ -212,6 +213,7 @@ class Household(BaseModel):
 
 class Portfolio(BaseModel):
     current_savings_balance: Decimal = Field(ge=0)
+    accounts: list[Account] = Field(default_factory=list)
 
 
 class Plan(BaseModel):

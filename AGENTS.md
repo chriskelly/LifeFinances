@@ -96,6 +96,7 @@ core → stdlib + pydantic + sqlite
 ## Reference index
 
 - Market data refresh, caches, and vendored series → `docs/market-data.md`
+- Portfolio account types, ownership, basis, and access rules → `docs/accounts-and-contributions.md`
 - Test fixtures, conftest layout, and browser-only editor checks → `docs/testing.md`
 - Area guides → `packages/web/AGENTS.md` · `packages/simulation/AGENTS.md` · `packages/domain/AGENTS.md` · `tools/AGENTS.md`
 
