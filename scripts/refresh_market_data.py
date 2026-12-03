@@ -236,18 +236,25 @@ def _warm_treasury(
         failed_years: list[int] = []
         for year in range(TREASURY_VENDORED_START_YEAR, now.year + 1):
             try:
-                fetched_rows.extend(
-                    _fetch_treasury_year(
-                        fetcher=fetcher,
-                        year=year,
-                        retry_delay_seconds=treasury_vendored_retry_delay_seconds,
-                    )
+                year_rows = _fetch_treasury_year(
+                    fetcher=fetcher,
+                    year=year,
+                    retry_delay_seconds=treasury_vendored_retry_delay_seconds,
                 )
             except Exception as exc:
                 failed_years.append(year)
                 print(f"Treasury fetch failed for {year}: {exc}", file=sys.stderr)
-            else:
-                time.sleep(treasury_vendored_request_delay_seconds)
+                continue
+            complete_year_rows = treasury_rows_with_all_tenors(year_rows)
+            if not complete_year_rows:
+                failed_years.append(year)
+                print(
+                    f"Treasury fetch returned no complete rows for {year}.",
+                    file=sys.stderr,
+                )
+                continue
+            fetched_rows.extend(complete_year_rows)
+            time.sleep(treasury_vendored_request_delay_seconds)
         if failed_years:
             failed = ", ".join(str(year) for year in failed_years)
             print(
@@ -255,6 +262,8 @@ def _warm_treasury(
                 file=sys.stderr,
             )
             return 1
+        # Every year above is already complete; re-filtering the union keeps
+        # the write contract explicit rather than relying on that invariant.
         rows = treasury_rows_with_all_tenors(fetched_rows)
     else:
         try:

@@ -18,7 +18,8 @@ from simulation.market_data.cache import (
 )
 from simulation.market_data.fetch import TreasuryFetcher, treasury_real_yield_curve
 
-TREASURY_VENDORED_START_YEAR = 2003
+# The archive starts in 2003, but complete five-tenor rows begin in 2010.
+TREASURY_VENDORED_START_YEAR = 2010
 
 
 def treasury_rows_with_all_tenors(

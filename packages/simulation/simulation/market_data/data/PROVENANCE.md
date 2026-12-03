@@ -77,9 +77,13 @@ CSV is LifeFinances’ source of truth; `ln(1+r)` happens at load).
 
 ## treasury_real_yield.csv
 
-- **Source:** U.S. Treasury daily TIPS real-yield curve
-  (https://home.treasury.gov/.../daily-treasury-rates.csv, `daily_treasury_real_yield_curve`).
+- **Source:** U.S. Treasury daily par real-yield curve:
+  `par-real-yield-curve-rates-2003-2023.csv` for 2003-2023 and
+  `par-real-yield-curve-rates-{year}.csv` for 2024+, under
+  https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/
 - **Seeded:** 2026-07-06
+- **Coverage:** complete five-tenor rows begin 2010-02-22; the 30-year yield
+  starts that day (the 20-year starts 2004-07-27), so earlier rows are omitted.
 - **Columns:** `observation_date` (`YYYY-MM-DD`), `5,7,10,20,30` real yields as **decimals**
   (e.g. `0.0217` = 2.17%).
 - **Use:** latest curve at or before `today`; the 20-yr yield is the bond preset.
