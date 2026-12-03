@@ -5,13 +5,14 @@ import logging
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
+from email.message import Message
+from urllib.error import HTTPError
 from urllib.request import Request
 
 import pytest
 from simulation.market_data.fetch import (
     EOD_SP500_SYMBOL,
     FRED_T10YIE_SERIES_ID,
-    TREASURY_REAL_YIELD_TYPE,
     eod_gspc_close,
     fred_observations,
     parse_eod_close,
@@ -179,6 +180,8 @@ def test_eod_gspc_close_builds_request() -> None:
 
 # Pinned to Treasury.gov daily TIPS real-yield CSV column contract (external format).
 _TREASURY_CSV_HEADER = 'Date,"5 YR","7 YR","10 YR","20 YR","30 YR"'
+# The combined 2003-2023 archive uses lowercase headers.
+_TREASURY_COMBINED_CSV_HEADER = "date,5 yr,7 yr,10 yr,20 yr,30 yr"
 
 
 def test_parse_treasury_real_yields_normalizes_percent_to_decimal() -> None:
@@ -223,14 +226,25 @@ def test_parse_treasury_real_yields_skips_blank_cells() -> None:
     assert "30" not in rows[0][1]
 
 
-def test_treasury_real_yield_curve_builds_request() -> None:
+@pytest.mark.parametrize(
+    ("year", "archive_suffix"),
+    [
+        (2003, "2003-2023"),
+        (2023, "2003-2023"),
+        (2024, "2024"),
+        (2026, "2026"),
+        (2027, "2027"),
+    ],
+)
+def test_treasury_real_yield_curve_builds_request(
+    year: int, archive_suffix: str
+) -> None:
     captured: dict[str, object] = {}
-    year = 2026
-    observed = date(2026, 1, 2)
+    observed = date(year, 1, 2)
     csv_text = "\n".join(
         [
             _TREASURY_CSV_HEADER,
-            "01/02/2026,1.85,1.90,1.95,2.05,2.15",
+            f"01/02/{year},1.85,1.90,1.95,2.05,2.15",
         ]
     )
 
@@ -241,8 +255,54 @@ def test_treasury_real_yield_curve_builds_request() -> None:
     rows = treasury_real_yield_curve(year=year, opener=opener)
 
     assert rows[0][0] == observed
-    assert f"/{year}/all" in str(captured["url"])
-    assert f"type={TREASURY_REAL_YIELD_TYPE}" in str(captured["url"])
+    assert str(captured["url"]).endswith(
+        f"/daily-treasury-rate-archives/par-real-yield-curve-rates-{archive_suffix}.csv"
+    )
+
+
+def test_treasury_real_yield_curve_filters_combined_archive_by_year() -> None:
+    captured: dict[str, object] = {}
+    csv_text = "\n".join(
+        [
+            _TREASURY_COMBINED_CSV_HEADER,
+            "12/31/2022,1.50,1.55,1.60,1.70,1.80",
+            "01/03/2023,1.85,1.90,1.95,2.05,2.15",
+        ]
+    )
+
+    def opener(request: Request, timeout: float):
+        captured["url"] = request.full_url
+        return _FakeResponse(csv_text)
+
+    rows = treasury_real_yield_curve(year=2023, opener=opener)
+
+    assert str(captured["url"]).endswith(
+        "/daily-treasury-rate-archives/par-real-yield-curve-rates-2003-2023.csv"
+    )
+    expected_yields = {
+        "5": Decimal("0.0185"),
+        "7": Decimal("0.0190"),
+        "10": Decimal("0.0195"),
+        "20": Decimal("0.0205"),
+        "30": Decimal("0.0215"),
+    }
+    assert rows == [(date(2023, 1, 3), expected_yields)]
+
+
+def test_treasury_real_yield_curve_rejects_year_before_archive() -> None:
+    def opener(request: Request, timeout: float):
+        raise AssertionError("opener must not be called")
+
+    with pytest.raises(ValueError, match="2003"):
+        treasury_real_yield_curve(year=2002, opener=opener)
+
+
+def test_treasury_real_yield_curve_propagates_http_error() -> None:
+    def opener(request: Request, timeout: float):
+        raise HTTPError(request.full_url, 404, "Not Found", Message(), None)
+
+    with pytest.raises(HTTPError):
+        treasury_real_yield_curve(year=2026, opener=opener)
 
 
 @pytest.mark.parametrize(

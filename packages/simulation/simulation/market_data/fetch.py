@@ -186,18 +186,23 @@ def eod_gspc_close(
     return pairs
 
 
-TREASURY_REAL_YIELD_URL = (
+TREASURY_REAL_YIELD_ARCHIVE_URL = (
     "https://home.treasury.gov/resource-center/data-chart-center/"
-    "interest-rates/daily-treasury-rates.csv"
+    "interest-rates/daily-treasury-rate-archives/par-real-yield-curve-rates"
 )
+TREASURY_COMBINED_ARCHIVE_START_YEAR = 2003
+TREASURY_COMBINED_ARCHIVE_LAST_YEAR = 2023
+# Stable series identifier written to cache metadata.
 TREASURY_REAL_YIELD_TYPE = "daily_treasury_real_yield_curve"
-# Treasury CSV column label -> tenor key we expose.
+# Treasury CSV column label -> tenor key we expose. The annual files use
+# uppercase headers and the combined 2003-2023 archive uses lowercase, so
+# labels are normalized before lookup.
 _TREASURY_COLUMNS = {
-    "5 YR": "5",
-    "7 YR": "7",
-    "10 YR": "10",
-    "20 YR": "20",
-    "30 YR": "30",
+    "5 yr": "5",
+    "7 yr": "7",
+    "10 yr": "10",
+    "20 yr": "20",
+    "30 yr": "30",
 }
 
 
@@ -209,9 +214,9 @@ def parse_treasury_real_yields(csv_text: str) -> list[tuple[date, dict[str, Deci
         return []
 
     tenor_by_index = {
-        index: _TREASURY_COLUMNS[label]
+        index: _TREASURY_COLUMNS[label.strip().lower()]
         for index, label in enumerate(header)
-        if label in _TREASURY_COLUMNS
+        if label.strip().lower() in _TREASURY_COLUMNS
     }
 
     rows: list[tuple[date, dict[str, Decimal]]] = []
@@ -235,20 +240,41 @@ def parse_treasury_real_yields(csv_text: str) -> list[tuple[date, dict[str, Deci
     return rows
 
 
+def _treasury_archive_url(year: int) -> str:
+    # Treasury publishes one CSV per year from 2024 on; earlier years live in a
+    # combined archive. Build the range from the constants so the filename and
+    # the filtering boundary cannot drift apart.
+    if year < TREASURY_COMBINED_ARCHIVE_START_YEAR:
+        raise ValueError(
+            "Treasury real-yield archive starts at "
+            f"{TREASURY_COMBINED_ARCHIVE_START_YEAR}; got {year}"
+        )
+    if year <= TREASURY_COMBINED_ARCHIVE_LAST_YEAR:
+        archive_range = (
+            f"{TREASURY_COMBINED_ARCHIVE_START_YEAR}-"
+            f"{TREASURY_COMBINED_ARCHIVE_LAST_YEAR}"
+        )
+        return f"{TREASURY_REAL_YIELD_ARCHIVE_URL}-{archive_range}.csv"
+    return f"{TREASURY_REAL_YIELD_ARCHIVE_URL}-{year}.csv"
+
+
 def treasury_real_yield_curve(
     *,
     year: int,
     timeout_seconds: float = TREASURY_FETCH_TIMEOUT_SECONDS,
     opener: UrlOpener = _default_opener,
 ) -> list[tuple[date, dict[str, Decimal]]]:
-    params = {"type": TREASURY_REAL_YIELD_TYPE, "field_tdr_date_value": str(year)}
     request = Request(
-        f"{TREASURY_REAL_YIELD_URL}/{year}/all?{urlencode(params)}",
+        _treasury_archive_url(year),
         headers={"Cache-Control": "no-cache"},
     )
     with opener(request, timeout_seconds) as response:
         csv_text = response.read().decode("utf-8")
     rows = parse_treasury_real_yields(csv_text)
+    if year <= TREASURY_COMBINED_ARCHIVE_LAST_YEAR:
+        rows = [
+            (observed, yields) for observed, yields in rows if observed.year == year
+        ]
 
     if not rows:
         logger.warning("Treasury real-yield fetch returned no usable rows for %s", year)

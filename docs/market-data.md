@@ -29,8 +29,9 @@ uv run python scripts/refresh_market_data.py --update-vendored
 uv run python scripts/refresh_market_data.py --all --update-vendored
 ```
 
-Treasury `--update-vendored` loops years from 2003 through the current year (the
-Treasury API is year-scoped). S&P `--update-vendored` uses a long `from` date
+Treasury `--update-vendored` loops years from 2010 through the current year
+(complete five-tenor rows begin in 2010); pre-2024 rows come from Treasury's
+combined 2003-2023 archive. S&P `--update-vendored` uses a long `from` date
 (1990-01-01).
 
 Default cache output: `data/market_cache/t10yie_daily.csv` (+ sidecar metadata).

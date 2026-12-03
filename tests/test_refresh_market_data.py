@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import sys
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO_ROOT / "scripts"
@@ -216,7 +218,7 @@ def test_refresh_update_vendored_treasury_fetches_multiple_years(
     def treasury_fetcher(**kwargs):
         year = kwargs["year"]
         years_called.append(year)
-        observed = date(year, 6, 30)
+        observed = date(2010, 2, 22) if year == 2010 else date(year, 6, 30)
         live_yield = Decimal("0.02")
         return [(observed, {t: live_yield for t in TREASURY_TENORS})]
 
@@ -236,10 +238,63 @@ def test_refresh_update_vendored_treasury_fetches_multiple_years(
         treasury_vendored_request_delay_seconds=no_vendored_delay_seconds,
     )
 
+    current_year = datetime.now(tz=UTC).year
     assert exit_code == 0
-    assert years_called[0] == TREASURY_VENDORED_START_YEAR
-    assert years_called[-1] == date.today().year
-    assert len(years_called) == date.today().year - TREASURY_VENDORED_START_YEAR + 1
+    assert TREASURY_VENDORED_START_YEAR == 2010
+    assert years_called[0] == 2010
+    assert years_called[-1] == current_year
+    assert len(years_called) == current_year - TREASURY_VENDORED_START_YEAR + 1
+    assert (
+        vendored_path.read_text(encoding="utf-8")
+        .splitlines()[1]
+        .startswith("2010-02-22")
+    )
+
+
+@pytest.mark.parametrize(
+    "empty_year_rows",
+    [
+        [],
+        [(date(2004, 6, 30), {"20": Decimal("0.02")})],
+    ],
+    ids=["no-rows", "incomplete-row"],
+)
+def test_refresh_update_vendored_treasury_aborts_on_year_without_complete_rows(
+    tmp_path, db_path, empty_year_rows
+) -> None:
+    from simulation.market_data.cache import TREASURY_TENORS
+    from simulation.market_data.treasury import TREASURY_VENDORED_START_YEAR
+
+    SettingsRepository(db_path=db_path).save(AppSettings())
+    vendored_path = tmp_path / "treasury_real_yield.csv"
+    existing_content = "existing vendored content\n"
+    vendored_path.write_text(existing_content, encoding="utf-8")
+    empty_year = TREASURY_VENDORED_START_YEAR + 1
+
+    def treasury_fetcher(**kwargs):
+        year = kwargs["year"]
+        if year == empty_year:
+            return empty_year_rows
+        return [(date(year, 6, 30), {t: Decimal("0.02") for t in TREASURY_TENORS})]
+
+    no_vendored_delay_seconds = 0.0
+    exit_code = refresh_market_data.main(
+        [
+            "--db-path",
+            str(db_path),
+            "--only",
+            "treasury",
+            "--update-vendored",
+            "--treasury-vendored-path",
+            str(vendored_path),
+        ],
+        treasury_fetcher=treasury_fetcher,
+        treasury_vendored_retry_delay_seconds=no_vendored_delay_seconds,
+        treasury_vendored_request_delay_seconds=no_vendored_delay_seconds,
+    )
+
+    assert exit_code == 1
+    assert vendored_path.read_text(encoding="utf-8") == existing_content
 
 
 def test_refresh_only_sp500_without_key_returns_two(db_path, capsys) -> None:
