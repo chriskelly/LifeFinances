@@ -1,20 +1,16 @@
 from __future__ import annotations
 
-import sys
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
+from core.models import AppSettings
+from core.paths import repo_root
+from core.settings_repository import SettingsRepository
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = REPO_ROOT / "scripts"
-sys.path.insert(0, str(SCRIPTS))
+import refresh_market_data
 
-from core.models import AppSettings  # noqa: E402
-from core.settings_repository import SettingsRepository  # noqa: E402
-
-import refresh_market_data  # noqa: E402
+REPO_ROOT = repo_root()
 
 
 def test_refresh_market_data_requires_configured_fred_key(db_path, capsys) -> None:

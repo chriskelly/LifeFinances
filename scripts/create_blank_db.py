@@ -6,8 +6,9 @@ from __future__ import annotations
 import sqlite3
 
 from core.paths import default_blank_db_path, repo_root
+from core.settings_repository import APP_SETTINGS_SCHEMA
 
-SCHEMA = """
+SCHEMA = f"""
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS plans (
@@ -17,16 +18,7 @@ CREATE TABLE IF NOT EXISTS plans (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-
-CREATE TABLE IF NOT EXISTS app_settings (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    fred_api_key TEXT,
-    eod_api_key TEXT,
-    default_plan_id INTEGER,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
+{APP_SETTINGS_SCHEMA}
 INSERT OR IGNORE INTO app_settings (id) VALUES (1);
 """
 
