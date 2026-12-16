@@ -1,16 +1,14 @@
 """Tests for database bootstrap."""
 
 import sqlite3
-import sys
 from pathlib import Path
 
 import pytest
+from core.paths import repo_root
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = REPO_ROOT / "scripts"
-sys.path.insert(0, str(SCRIPTS))
+import init_db
 
-import init_db  # noqa: E402
+REPO_ROOT = repo_root()
 
 
 @pytest.fixture

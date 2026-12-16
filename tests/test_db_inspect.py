@@ -1,8 +1,9 @@
 import subprocess
 import sys
-from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+from core.paths import repo_root
+
+REPO_ROOT = repo_root()
 
 
 def test_db_inspect_help() -> None:

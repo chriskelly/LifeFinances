@@ -31,7 +31,7 @@ life-finances-web = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "packages"]
-pythonpath = ["."]
+pythonpath = [".", "scripts"]
 addopts = "--import-mode=importlib"
 
 [tool.coverage.run]
