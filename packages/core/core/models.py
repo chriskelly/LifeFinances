@@ -219,6 +219,8 @@ class Portfolio(BaseModel):
 
     @model_validator(mode="after")
     def _validate_contribution_destinations(self) -> Portfolio:
+        if not self.contributions:
+            return self
         destinations = {
             (account.account_type, account.owner) for account in self.accounts
         }

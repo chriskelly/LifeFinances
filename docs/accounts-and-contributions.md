@@ -96,8 +96,9 @@ empty list. Each row is one annual amount in today's dollars:
 - `owner` — `person1`, `person2`, or `joint`;
 - `funding` — `payroll` or `savings` (default `savings`).
 
-Rows have no IDs and are addressed by list position. The list order is the
-funding order for savings rows; payroll rows are processed before savings rows.
+Rows have no IDs and are addressed by list position. Payroll rows are processed
+before savings rows. Among savings rows, traditional IRA rows are funded first
+from the surplus, then Roth and taxable rows; each group follows list order.
 There is no job ID or per-job association; payroll rows aggregate by owner.
 
 ### Funding and destination rules
@@ -111,7 +112,8 @@ There is no job ID or per-job association; payroll rows aggregate by owner.
 - A savings-funded traditional row is a deductible IRA contribution funded
   first from the surplus, clamped; the tax benefit raises the surplus available
   to later rows. Savings-funded Roth and taxable rows are after-tax, funded from
-  the remaining surplus in list order, clamped, with excess going to taxable.
+  the remaining surplus after the traditional rows, in list order, clamped, with
+  excess going to taxable.
 - Every row's `(destination_type, owner)` must match at least one account in
   `Portfolio.accounts`, including rows whose `annual_amount` is zero. Multiple
   accounts of the same type and owner are allowed; the engine allocates pro rata
@@ -136,9 +138,9 @@ A pure helper, `migrate_legacy_deferrals(plan)`, maps the legacy field to
 contribution rows without applying the result:
 
 - Each job with a positive `annual_tax_deferred` becomes one payroll row:
-  `label` is the job's label (possibly empty), `annual_amount` is the deferral,
-  the owner is the job's person, and the destination is `traditional_401k`.
-  Zero deferrals produce no row.
+  `label` is the job's label (`None` when unnamed), `annual_amount` is the
+  deferral, the owner is the job's person, and the destination is
+  `traditional_401k`. Zero deferrals produce no row.
 - New rows append after any existing contributions, in household order and then
   job order.
 - If the owner already has a `traditional_401k` account, the rows use it.

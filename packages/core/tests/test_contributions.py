@@ -15,6 +15,14 @@ from core.streams import CalendarMonthBoundary
 from pydantic import ValidationError
 
 START = CalendarMonthBoundary(year=2026, month=1)
+EMPLOYER_TYPES: tuple[AccountType, ...] = (
+    "traditional_401k",
+    "traditional_403b",
+    "traditional_457b",
+    "roth_401k",
+    "roth_403b",
+    "roth_457b",
+)
 
 
 def make_contribution(**overrides: object) -> Contribution:
@@ -29,6 +37,7 @@ def make_contribution(**overrides: object) -> Contribution:
 
 
 def make_account(
+    *,
     account_type: AccountType = "traditional_401k",
     owner: Owner = "person1",
     balance: Decimal = Decimal(0),
@@ -124,17 +133,7 @@ def test_payroll_contribution_rejects_ira_and_taxable_destinations(
         make_contribution(funding="payroll", destination_type=destination)
 
 
-@pytest.mark.parametrize(
-    "destination",
-    [
-        "traditional_401k",
-        "traditional_403b",
-        "traditional_457b",
-        "roth_401k",
-        "roth_403b",
-        "roth_457b",
-    ],
-)
+@pytest.mark.parametrize("destination", EMPLOYER_TYPES)
 def test_savings_contribution_rejects_employer_destinations(destination: str) -> None:
     with pytest.raises(ValidationError, match="traditional_ira, roth_ira, or taxable"):
         make_contribution(destination_type=destination)
@@ -183,17 +182,7 @@ def test_unknown_contribution_values_rejected(field: str, value: str) -> None:
         make_contribution(**{field: value})
 
 
-@pytest.mark.parametrize(
-    "destination",
-    [
-        "traditional_401k",
-        "traditional_403b",
-        "traditional_457b",
-        "roth_401k",
-        "roth_403b",
-        "roth_457b",
-    ],
-)
+@pytest.mark.parametrize("destination", EMPLOYER_TYPES)
 def test_payroll_contribution_accepts_all_employer_types(destination: str) -> None:
     contribution = make_contribution(
         funding="payroll", destination_type=destination, owner="person1"
@@ -447,7 +436,6 @@ def test_migration_maps_each_nonzero_deferral_to_a_payroll_row() -> None:
                 annual_tax_deferred=Decimal("5_000"),
             ),
         ],
-        accounts=[],
     )
 
     migrated = migrate_legacy_deferrals(plan)
@@ -477,7 +465,6 @@ def test_migration_is_pure_and_preserves_the_legacy_field() -> None:
                 annual_tax_deferred=Decimal("23_000"),
             )
         ],
-        accounts=[],
     )
     before = plan.model_dump()
 
@@ -532,6 +519,21 @@ def test_migration_reuses_an_existing_traditional_401k() -> None:
     assert migrated.portfolio.contributions[0].owner == "person1"
 
 
+def test_migration_ignores_another_owners_traditional_401k() -> None:
+    plan = make_plan(
+        person1_jobs=[make_job(annual_tax_deferred=Decimal("10_000"))],
+        accounts=[make_account(account_type="traditional_401k", owner="person2")],
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert [account.owner for account in migrated.portfolio.accounts] == [
+        "person2",
+        "person1",
+    ]
+    assert migrated.portfolio.contributions[0].owner == "person1"
+
+
 def test_migration_synthesizes_one_account_for_two_jobs_on_one_owner() -> None:
     plan = make_plan(
         person1_jobs=[
@@ -557,7 +559,6 @@ def test_migration_single_person_household() -> None:
     assert len(migrated.portfolio.contributions) == 1
     assert migrated.portfolio.contributions[0].owner == "person1"
     assert [account.owner for account in migrated.portfolio.accounts] == ["person1"]
-    assert Plan.model_validate(migrated.model_dump()) == migrated
 
 
 def test_migration_with_zero_deferrals_returns_the_same_plan() -> None:
@@ -576,22 +577,16 @@ def test_migration_with_zero_deferrals_returns_the_same_plan() -> None:
     assert migrated.portfolio.contributions == [existing_row]
 
 
-def test_migration_result_is_a_valid_plan() -> None:
+def test_migration_reports_invalid_existing_contributions() -> None:
     plan = make_plan(
         person1_jobs=[make_job(annual_tax_deferred=Decimal("10_000"))],
-        person2_jobs=[make_job(annual_tax_deferred=Decimal("5_000"))],
+    )
+    plan.portfolio.contributions.append(
+        make_contribution(destination_type="roth_ira", owner="person1")
     )
 
-    migrated = migrate_legacy_deferrals(plan)
-
-    assert Plan.model_validate(migrated.model_dump()) == migrated
-    destinations = {
-        (account.account_type, account.owner) for account in migrated.portfolio.accounts
-    }
-    assert all(
-        (contribution.destination_type, contribution.owner) in destinations
-        for contribution in migrated.portfolio.contributions
-    )
+    with pytest.raises(ValidationError, match="no roth_ira account owned by person1"):
+        migrate_legacy_deferrals(plan)
 
 
 def test_migration_is_idempotent_after_legacy_fields_are_zeroed() -> None:
