@@ -474,6 +474,29 @@ def test_migration_is_pure_and_preserves_the_legacy_field() -> None:
     assert migrated.household.person1.jobs[0].annual_tax_deferred == Decimal("23_000")
 
 
+def test_migration_does_not_share_objects_with_the_input_plan() -> None:
+    plan = make_plan(
+        person1_jobs=[make_job(annual_tax_deferred=Decimal("10_000"))],
+        accounts=[
+            make_account(
+                account_type="traditional_ira",
+                owner="person1",
+                balance=Decimal("5_000"),
+            )
+        ],
+        contributions=[
+            make_contribution(label="IRA", destination_type="traditional_ira")
+        ],
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert migrated.portfolio.accounts[0] is not plan.portfolio.accounts[0]
+    assert migrated.portfolio.contributions[0] is not plan.portfolio.contributions[0]
+    migrated.portfolio.accounts[0].balance = Decimal("1")
+    assert plan.portfolio.accounts[0].balance == Decimal("5_000")
+
+
 def test_migration_preserves_an_unnamed_job_as_a_none_label() -> None:
     plan = make_plan(
         person1_jobs=[make_job(label=None, annual_tax_deferred=Decimal("10_000"))]

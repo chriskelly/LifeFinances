@@ -84,6 +84,8 @@ def migrate_legacy_deferrals(plan: Plan) -> Plan:
         return plan
 
     payload = plan.model_dump()
-    payload["portfolio"]["accounts"] = accounts
-    payload["portfolio"]["contributions"] = contributions
+    payload["portfolio"]["accounts"] = [account.model_dump() for account in accounts]
+    payload["portfolio"]["contributions"] = [
+        contribution.model_dump() for contribution in contributions
+    ]
     return Plan.model_validate(payload)
