@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from core.accounts import Account
+from core.contributions import Contribution
 from core.job import Job
 from core.social_security import PersonSocialSecurityConfig
 from core.streams import TimedStream
@@ -214,6 +215,22 @@ class Household(BaseModel):
 class Portfolio(BaseModel):
     current_savings_balance: Decimal = Field(ge=0)
     accounts: list[Account] = Field(default_factory=list)
+    contributions: list[Contribution] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_contribution_destinations(self) -> Portfolio:
+        if not self.contributions:
+            return self
+        destinations = {
+            (account.account_type, account.owner) for account in self.accounts
+        }
+        for contribution in self.contributions:
+            if (contribution.destination_type, contribution.owner) not in destinations:
+                raise ValueError(
+                    f"no {contribution.destination_type} account "
+                    f"owned by {contribution.owner}"
+                )
+        return self
 
 
 class Plan(BaseModel):
