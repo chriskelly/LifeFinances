@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 from core.accounts import Account, AccountType, Owner
-from core.contributions import Contribution
+from core.contributions import Contribution, migrate_legacy_deferrals
 from core.job import Job
 from core.models import Household, PersonHousehold, Plan, Portfolio
 from core.repository import PlanRepository
@@ -424,3 +424,201 @@ def test_stored_plan_without_contributions_key_loads_with_empty_list(
     assert isinstance(loaded, Plan)
     assert loaded.portfolio.contributions == []
     assert loaded.household.person1.jobs[0].annual_tax_deferred == Decimal("20_000")
+
+
+def test_migration_maps_each_nonzero_deferral_to_a_payroll_row() -> None:
+    plan = make_plan(
+        person1_jobs=[
+            make_job(
+                label="Engineer",
+                annual_income=Decimal("120_000"),
+                annual_tax_deferred=Decimal("23_000"),
+            ),
+            make_job(
+                label="Side job",
+                annual_income=Decimal("20_000"),
+                annual_tax_deferred=Decimal("0"),
+            ),
+        ],
+        person2_jobs=[
+            make_job(
+                label="Teacher",
+                annual_income=Decimal("80_000"),
+                annual_tax_deferred=Decimal("5_000"),
+            ),
+        ],
+        accounts=[],
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert [
+        (c.label, c.owner, c.annual_amount, c.destination_type, c.funding)
+        for c in migrated.portfolio.contributions
+    ] == [
+        ("Engineer", "person1", Decimal("23_000"), "traditional_401k", "payroll"),
+        ("Teacher", "person2", Decimal("5_000"), "traditional_401k", "payroll"),
+    ]
+    assert [
+        (a.owner, a.account_type, a.balance, a.basis, a.label)
+        for a in migrated.portfolio.accounts
+    ] == [
+        ("person1", "traditional_401k", Decimal(0), Decimal(0), None),
+        ("person2", "traditional_401k", Decimal(0), Decimal(0), None),
+    ]
+    assert migrated.portfolio.current_savings_balance == Decimal("100_000")
+
+
+def test_migration_is_pure_and_preserves_the_legacy_field() -> None:
+    plan = make_plan(
+        person1_jobs=[
+            make_job(
+                annual_income=Decimal("120_000"),
+                annual_tax_deferred=Decimal("23_000"),
+            )
+        ],
+        accounts=[],
+    )
+    before = plan.model_dump()
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert plan.model_dump() == before
+    assert migrated.household.person1.jobs[0].annual_tax_deferred == Decimal("23_000")
+
+
+def test_migration_preserves_an_unnamed_job_as_a_none_label() -> None:
+    plan = make_plan(
+        person1_jobs=[make_job(label=None, annual_tax_deferred=Decimal("10_000"))]
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert migrated.portfolio.contributions[0].label is None
+
+
+def test_migration_appends_after_existing_contributions() -> None:
+    existing_row = make_contribution(label="IRA", destination_type="traditional_ira")
+    plan = make_plan(
+        person1_jobs=[make_job(annual_tax_deferred=Decimal("10_000"))],
+        accounts=[make_account(account_type="traditional_ira", owner="person1")],
+        contributions=[existing_row],
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert [row.label for row in migrated.portfolio.contributions] == ["IRA", None]
+    assert migrated.portfolio.contributions[0] == existing_row
+    assert migrated.portfolio.contributions[1].funding == "payroll"
+    assert [account.account_type for account in migrated.portfolio.accounts] == [
+        "traditional_ira",
+        "traditional_401k",
+    ]
+
+
+def test_migration_reuses_an_existing_traditional_401k() -> None:
+    existing_account = make_account(
+        account_type="traditional_401k", owner="person1", balance=Decimal("5_000")
+    )
+    plan = make_plan(
+        person1_jobs=[make_job(annual_tax_deferred=Decimal("10_000"))],
+        accounts=[existing_account],
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert migrated.portfolio.accounts == [existing_account]
+    assert migrated.portfolio.contributions[0].destination_type == "traditional_401k"
+    assert migrated.portfolio.contributions[0].owner == "person1"
+
+
+def test_migration_synthesizes_one_account_for_two_jobs_on_one_owner() -> None:
+    plan = make_plan(
+        person1_jobs=[
+            make_job(annual_tax_deferred=Decimal("10_000")),
+            make_job(annual_tax_deferred=Decimal("5_000")),
+        ]
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert len(migrated.portfolio.contributions) == 2
+    assert len(migrated.portfolio.accounts) == 1
+
+
+def test_migration_single_person_household() -> None:
+    plan = make_plan(
+        person2_present=False,
+        person1_jobs=[make_job(annual_tax_deferred=Decimal("10_000"))],
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert len(migrated.portfolio.contributions) == 1
+    assert migrated.portfolio.contributions[0].owner == "person1"
+    assert [account.owner for account in migrated.portfolio.accounts] == ["person1"]
+    assert Plan.model_validate(migrated.model_dump()) == migrated
+
+
+def test_migration_with_zero_deferrals_returns_the_same_plan() -> None:
+    existing_row = make_contribution(destination_type="traditional_ira")
+    plan = make_plan(
+        person1_jobs=[
+            make_job(annual_income=Decimal("100_000"), annual_tax_deferred=Decimal(0))
+        ],
+        accounts=[make_account(account_type="traditional_ira", owner="person1")],
+        contributions=[existing_row],
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert migrated is plan
+    assert migrated.portfolio.contributions == [existing_row]
+
+
+def test_migration_result_is_a_valid_plan() -> None:
+    plan = make_plan(
+        person1_jobs=[make_job(annual_tax_deferred=Decimal("10_000"))],
+        person2_jobs=[make_job(annual_tax_deferred=Decimal("5_000"))],
+    )
+
+    migrated = migrate_legacy_deferrals(plan)
+
+    assert Plan.model_validate(migrated.model_dump()) == migrated
+    destinations = {
+        (account.account_type, account.owner) for account in migrated.portfolio.accounts
+    }
+    assert all(
+        (contribution.destination_type, contribution.owner) in destinations
+        for contribution in migrated.portfolio.contributions
+    )
+
+
+def test_migration_is_idempotent_after_legacy_fields_are_zeroed() -> None:
+    plan = make_plan(
+        person1_jobs=[make_job(annual_tax_deferred=Decimal("23_000"))],
+    )
+    migrated = migrate_legacy_deferrals(plan)
+    migrated.household.person1.jobs[0].annual_tax_deferred = Decimal(0)
+    contributions_before = list(migrated.portfolio.contributions)
+    accounts_before = list(migrated.portfolio.accounts)
+
+    second = migrate_legacy_deferrals(migrated)
+
+    assert second is migrated
+    assert second.portfolio.contributions == contributions_before
+    assert second.portfolio.accounts == accounts_before
+
+
+def test_migration_is_deterministic() -> None:
+    plan = make_plan(
+        person1_jobs=[make_job(annual_tax_deferred=Decimal("10_000"))],
+    )
+
+    first = migrate_legacy_deferrals(plan)
+    second = migrate_legacy_deferrals(plan)
+
+    assert first == second
+    assert first.portfolio.contributions
+    assert plan.portfolio.contributions == []
+    assert plan.portfolio.accounts == []
