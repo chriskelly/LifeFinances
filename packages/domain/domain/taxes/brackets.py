@@ -49,3 +49,17 @@ def annual_income_tax(
     if taxable <= 0:
         return Decimal("0.00")
     return progressive_tax(brackets, taxable)
+
+
+def long_term_capital_gains_tax(
+    *,
+    brackets: tuple[Bracket, ...],
+    ordinary_taxable_income: Decimal,
+    capital_gains_taxable: Decimal,
+) -> Decimal:
+    """Federal LTCG tax with gains stacked on ordinary taxable income."""
+    if capital_gains_taxable <= 0:
+        return Decimal("0.00")
+    return progressive_tax(
+        brackets, ordinary_taxable_income + capital_gains_taxable
+    ) - progressive_tax(brackets, ordinary_taxable_income)

@@ -11,4 +11,5 @@ cashflows. Depends only on `core`; never imports `web` or `simulation`.
 
 ## Reference
 
+- Tax kernel, 2026 tables, review procedure, and limitations → `packages/domain/docs/taxes.md`
 - Stream semantics and household handling → `packages/domain/docs/models.md`

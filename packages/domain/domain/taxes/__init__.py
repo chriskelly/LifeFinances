@@ -14,14 +14,10 @@ from domain.statutory.social_security import (
     statutory_value_for_year,
 )
 from domain.statutory.taxes import (
-    FEDERAL_BRACKETS,
-    FEDERAL_STANDARD_DEDUCTION,
     MEDICARE_TAX_RATE,
     SOCIAL_SECURITY_TAX_RATE,
-    STATE_BRACKETS,
-    STATE_STANDARD_DEDUCTION,
 )
-from domain.taxes.brackets import annual_income_tax
+from domain.taxes.kernel import AnnualTaxBreakdown, annual_tax
 
 _CENTS = Decimal("0.01")
 
@@ -88,7 +84,7 @@ def compute_taxes(
 
     household = plan.household
     filing = household.resolved_filing_status
-    ss_pension_fraction = household.ss_pension_taxable_fraction
+    ss_fraction = household.ss_taxable_fraction
     state = household.residence_state
 
     job_taxable = [
@@ -97,47 +93,38 @@ def compute_taxes(
             job_income.total_gross, job_income.total_tax_deferred, strict=True
         )
     ]
-    total_taxable = [
-        job_taxable[m]
-        + (social_security.total[m] + pension.stored_total[m]) * ss_pension_fraction
+    taxable_social_security = [amount * ss_fraction for amount in social_security.total]
+    ordinary = [
+        job_taxable[m] + taxable_social_security[m] + pension.stored_total[m]
         for m in range(horizon)
     ]
 
-    fed_brackets = FEDERAL_BRACKETS[filing]
-    fed_deduction = FEDERAL_STANDARD_DEDUCTION[filing]
-    state_brackets = STATE_BRACKETS.get(state, {}).get(filing) if state else None
-    state_deduction = (
-        STATE_STANDARD_DEDUCTION.get(state, {}).get(filing, Decimal(0))
-        if state
-        else Decimal(0)
-    )
-
     federal = [Decimal("0.00")] * horizon
     state_income = [Decimal("0.00")] * horizon
-    for indices in _indices_by_year(timeline).values():
-        year_taxable = sum((total_taxable[m] for m in indices), Decimal(0))
-        if year_taxable <= 0:
+    for year, indices in _indices_by_year(timeline).items():
+        year_ordinary = sum((ordinary[m] for m in indices), Decimal(0))
+        year_social_security = sum(
+            (taxable_social_security[m] for m in indices), Decimal(0)
+        )
+        # Call the kernel even for zero-income years so validation still runs.
+        breakdown = annual_tax(
+            filing_status=filing,
+            state=state,
+            ordinary_income=year_ordinary,
+            social_security_income=year_social_security,
+            capital_gains=Decimal(0),
+            early_withdrawal_penalty_base=Decimal(0),
+            year=year,
+        )
+        if year_ordinary <= 0:
             continue
-        year_federal = annual_income_tax(
-            brackets=fed_brackets,
-            standard_deduction=fed_deduction,
-            annual_income=year_taxable,
-        )
-        year_state = (
-            annual_income_tax(
-                brackets=state_brackets,
-                standard_deduction=state_deduction,
-                annual_income=year_taxable,
-            )
-            if state_brackets is not None
-            else Decimal("0.00")
-        )
+        year_federal = breakdown.federal_ordinary + breakdown.federal_capital_gains
         for month_index in indices:
-            share = total_taxable[month_index] / year_taxable
+            share = ordinary[month_index] / year_ordinary
             federal[month_index] = -(year_federal * share).quantize(
                 _CENTS, rounding=ROUND_HALF_UP
             )
-            state_income[month_index] = -(year_state * share).quantize(
+            state_income[month_index] = -(breakdown.state * share).quantize(
                 _CENTS, rounding=ROUND_HALF_UP
             )
 
