@@ -8,7 +8,7 @@ from core.models import Plan
 from core.repository import PlanRepository
 from fastapi.testclient import TestClient
 from simulation.diagnostics import DIAGNOSTICS_ARRAY_FIELDS, empty_diagnostics
-from simulation.result import RAW_ARRAY_FIELDS, ResolvedAssumptions, SimulationResult
+from simulation.result import RAW_ARRAY_FIELDS, SimulationResult
 from web.app import create_app
 from web.calendar_months import month_labels
 from web.explain import (
@@ -36,6 +36,7 @@ from web.routes import (
 )
 
 from .explain_fixtures import diagnostics_envelope, fields_in_source_order
+from .simulation_helpers import resolved_assumptions
 
 
 def _make_result() -> SimulationResult:
@@ -69,14 +70,7 @@ def _make_result() -> SimulationResult:
         wealth_manual=months.copy(),
         num_runs_insufficient=0,
         diagnostics=diagnostics,
-        resolved_assumptions=ResolvedAssumptions(
-            annual_inflation=0.02,
-            annual_stock_return=0.05,
-            annual_bond_return=0.02,
-            annual_stock_log_variance=0.03,
-            planning_preset="fixed",
-            inflation_source="manual",
-        ),
+        resolved_assumptions=resolved_assumptions(),
     )
 
 

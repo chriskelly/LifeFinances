@@ -9,7 +9,7 @@ from core.defaults import default_plan
 from core.models import AppSettings
 from fastapi import FastAPI
 from simulation.diagnostics import empty_diagnostics
-from simulation.result import ResolvedAssumptions, SimulationResult
+from simulation.result import SimulationResult
 from web.simulation_cache import (
     CACHE_MAX_SIZE,
     fingerprint_plan,
@@ -17,16 +17,7 @@ from web.simulation_cache import (
     previous_result,
 )
 
-
-def _resolved_assumptions() -> ResolvedAssumptions:
-    return ResolvedAssumptions(
-        annual_inflation=0.02,
-        annual_stock_return=0.05,
-        annual_bond_return=0.02,
-        annual_stock_log_variance=0.03,
-        planning_preset="fixed",
-        inflation_source="manual",
-    )
+from .simulation_helpers import resolved_assumptions
 
 
 def _make_result() -> SimulationResult:
@@ -56,7 +47,7 @@ def _make_result() -> SimulationResult:
         wealth_manual=months.copy(),
         num_runs_insufficient=0,
         diagnostics=empty_diagnostics(months=horizon_months),
-        resolved_assumptions=_resolved_assumptions(),
+        resolved_assumptions=resolved_assumptions(),
     )
 
 

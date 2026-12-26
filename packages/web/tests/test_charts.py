@@ -3,20 +3,11 @@ from datetime import datetime
 import numpy as np
 import pytest
 from simulation.diagnostics import empty_diagnostics
-from simulation.result import ResolvedAssumptions, SimulationResult
+from simulation.result import SimulationResult
 
 from web import charts
 
-
-def _resolved_assumptions() -> ResolvedAssumptions:
-    return ResolvedAssumptions(
-        annual_inflation=0.02,
-        annual_stock_return=0.05,
-        annual_bond_return=0.02,
-        annual_stock_log_variance=0.03,
-        planning_preset="fixed",
-        inflation_source="manual",
-    )
+from .simulation_helpers import resolved_assumptions
 
 
 def _make_result(
@@ -49,7 +40,7 @@ def _make_result(
         wealth_manual=months.copy(),
         num_runs_insufficient=0,
         diagnostics=empty_diagnostics(months=horizon_months),
-        resolved_assumptions=_resolved_assumptions(),
+        resolved_assumptions=resolved_assumptions(),
     )
 
 
