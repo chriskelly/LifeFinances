@@ -5,7 +5,6 @@ from playwright.sync_api import Page, Response, expect
 from browser_tests.support import (
     PLAN_JOBS_PATH,
     SAVE_TIMEOUT_MS,
-    LiveApp,
     add_row,
     existing_index_input,
     open_section,
@@ -229,7 +228,7 @@ INDEX_CASES = [
 @pytest.mark.parametrize(("section", "prefix", "add_label", "label_text"), INDEX_CASES)
 def test_saved_row_keeps_existing_index_inside_row_fields(
     editor_page: Page,
-    live_app: LiveApp,
+    repo: PlanRepository,
     section: str,
     prefix: str,
     add_label: str,
@@ -248,7 +247,7 @@ def test_saved_row_keeps_existing_index_inside_row_fields(
     expect(row.locator(":scope > input")).to_have_count(0)
 
     # The save is visible in the fixture's temp DB, proving the subprocess used it.
-    saved_plan = PlanRepository(db_path=live_app.db_path).get_by_id(1)
+    saved_plan = repo.get_by_id(1)
     assert saved_plan is not None
     saved_labels = {
         "jobs": [job.label for job in saved_plan.household.person1.jobs],

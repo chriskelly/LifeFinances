@@ -12,7 +12,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from core.db_bootstrap import materialize_blank_db
 from core.models import InflationConfig
 from core.paths import default_db_path, repo_root
 from core.repository import PlanRepository
@@ -56,14 +55,13 @@ def _wait_for_server(
     )
 
 
-def _seed_offline_plan(db_path: Path) -> None:
-    plans = PlanRepository(db_path=db_path)
-    plan_id, plan = plans.get_or_create_default()
+def _seed_offline_plan(*, repo: PlanRepository) -> None:
+    plan_id, plan = repo.get_or_create_default()
     # The browser harness never needs market data: manual inflation and fixed
     # returns keep the first page load offline and deterministic.
     plan.inflation = InflationConfig(mode="manual", manual_annual_rate=Decimal("0.025"))
     plan.planning_returns.preset = "fixed"
-    plans.save(plan_id, plan)
+    repo.save(plan_id, plan)
 
 
 @pytest.fixture(scope="session")
@@ -87,10 +85,9 @@ def browser(playwright_instance: Playwright) -> Iterator[Browser]:
 
 
 @pytest.fixture
-def live_app(tmp_path: Path) -> Iterator[LiveApp]:
-    db_path = materialize_blank_db(tmp_path / "browser.db")
+def live_app(tmp_path: Path, db_path: Path, repo: PlanRepository) -> Iterator[LiveApp]:
     assert db_path.resolve() != default_db_path().resolve()
-    _seed_offline_plan(db_path)
+    _seed_offline_plan(repo=repo)
     port = _free_port()
     log_path = tmp_path / "uvicorn.log"
     env = {**os.environ, "LIFE_FINANCES_DB_PATH": str(db_path)}
@@ -113,7 +110,7 @@ def live_app(tmp_path: Path) -> Iterator[LiveApp]:
             stdout=log_file,
             stderr=subprocess.STDOUT,
         )
-        live = LiveApp(base_url=f"http://127.0.0.1:{port}", db_path=db_path)
+        live = LiveApp(base_url=f"http://127.0.0.1:{port}")
         try:
             _wait_for_server(base_url=live.base_url, process=process, log_path=log_path)
             yield live
