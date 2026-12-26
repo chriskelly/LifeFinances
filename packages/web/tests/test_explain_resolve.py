@@ -22,13 +22,13 @@ from web.explain import (
 )
 
 
-def _insert_corrupt_plan(*, repo: PlanRepository) -> int:
+def _insert_corrupt_plan(*, repo: PlanRepository, name: str = "Corrupt") -> int:
     payload = "{not-valid-plan-json"
     conn = sqlite3.connect(repo.db_path)
     try:
         cur = conn.execute(
             "INSERT INTO plans (name, data) VALUES (?, ?)",
-            ("Corrupt", payload),
+            (name, payload),
         )
         conn.commit()
         plan_id = cur.lastrowid
@@ -133,15 +133,7 @@ def test_name_resolution_ignores_unloadable_stored_names(
     repo: PlanRepository,
 ) -> None:
     query = "Ghost"
-    conn = sqlite3.connect(repo.db_path)
-    try:
-        conn.execute(
-            "INSERT INTO plans (name, data) VALUES (?, ?)",
-            (f"{query} ", "{not-valid-plan-json"),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+    _insert_corrupt_plan(repo=repo, name=f"{query} ")
 
     with pytest.raises(ApiError) as raised:
         resolve_plan(plan_repo=repo, plan_id=None, name=query)
