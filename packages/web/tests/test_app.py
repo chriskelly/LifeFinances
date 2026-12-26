@@ -116,6 +116,15 @@ def _household_form_data() -> dict[str, str]:
     }
 
 
+def _single_person_form_data() -> dict[str, str]:
+    form_data = _household_form_data()
+    del form_data[PERSON2_BIRTH_MONTH]
+    del form_data[PERSON2_BIRTH_YEAR]
+    del form_data[PERSON2_MAX_AGE_YEARS]
+    form_data[FILING_STATUS] = "single"
+    return form_data
+
+
 EDITOR_SECTIONS = [
     ("editor-household", HOUSEHOLD_TITLE),
     ("editor-jobs", JOBS_TITLE),
@@ -576,11 +585,7 @@ def test_settings_section_never_echoes_stored_eod_key(
 def test_patch_household_without_partner_saves_single_person(
     client: TestClient, repo: PlanRepository, plan_id: int
 ) -> None:
-    form_data = _household_form_data()
-    del form_data[PERSON2_BIRTH_MONTH]
-    del form_data[PERSON2_BIRTH_YEAR]
-    del form_data[PERSON2_MAX_AGE_YEARS]
-    form_data[FILING_STATUS] = "single"
+    form_data = _single_person_form_data()
 
     response: httpx.Response = client.patch(
         f"{PLAN_HOUSEHOLD}?plan={plan_id}", data=form_data
@@ -632,11 +637,7 @@ def test_patch_household_preserves_jobs_ss_and_tax_fields(
     seeded.household.residence_state = expected_state
     repo.save(plan_id, seeded)
 
-    form_data = _household_form_data()
-    del form_data[PERSON2_BIRTH_MONTH]
-    del form_data[PERSON2_BIRTH_YEAR]
-    del form_data[PERSON2_MAX_AGE_YEARS]
-    form_data[FILING_STATUS] = "single"
+    form_data = _single_person_form_data()
 
     response = client.patch(f"{PLAN_HOUSEHOLD}?plan={plan_id}", data=form_data)
 
