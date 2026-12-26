@@ -1,20 +1,11 @@
-from typing import Any, cast
-
-from web.app import templates
-
 from web import boundaries, forms
 
-
-def _boundary_control() -> Any:
-    # Jinja compiles macros onto a dynamically built module object, so the
-    # attribute is invisible to static analysis; isolate the cast here.
-    module = templates.get_template("_boundary.html").module
-    return cast(Any, module).boundary_control
+from .jinja_helpers import load_macro
 
 
 def _render(*, current: dict | None = None, **kwargs) -> str:
     return str(
-        _boundary_control()(
+        load_macro(template_name="_boundary.html", attribute_name="boundary_control")(
             "start",
             current if current is not None else {"kind": boundaries.KIND_NONE},
             [("person1", "You")],

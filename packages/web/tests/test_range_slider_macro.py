@@ -1,13 +1,4 @@
-from typing import Any, cast
-
-from web.app import templates
-
-
-def _range_with_value() -> Any:
-    # Jinja compiles macros onto a dynamically built module object, so the
-    # attribute is invisible to static analysis; isolate the cast here.
-    module = templates.get_template("_range_slider.html").module
-    return cast(Any, module).range_with_value
+from .jinja_helpers import load_macro
 
 
 def _render(
@@ -21,7 +12,9 @@ def _render(
     suffix: str = "",
 ) -> str:
     return str(
-        _range_with_value()(
+        load_macro(
+            template_name="_range_slider.html", attribute_name="range_with_value"
+        )(
             name,
             min,
             max,
