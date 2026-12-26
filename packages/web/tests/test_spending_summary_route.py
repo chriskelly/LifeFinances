@@ -9,22 +9,13 @@ import pytest
 from core.repository import PlanRepository
 from fastapi.testclient import TestClient
 from simulation.diagnostics import empty_diagnostics
-from simulation.result import ResolvedAssumptions, SimulationResult
+from simulation.result import SimulationResult
 from web.app import _SIMULATION_FAILURE_MESSAGE
 from web.routes import RESULTS, RESULTS_SUMMARY_THRESHOLD
 
 from web import forms, spending_summary
 
-
-def _resolved_assumptions() -> ResolvedAssumptions:
-    return ResolvedAssumptions(
-        annual_inflation=0.02,
-        annual_stock_return=0.05,
-        annual_bond_return=0.02,
-        annual_stock_log_variance=0.03,
-        planning_preset="fixed",
-        inflation_source="manual",
-    )
+from .simulation_helpers import resolved_assumptions
 
 
 def _summary_result(
@@ -65,7 +56,7 @@ def _summary_result(
         wealth_manual=months.copy(),
         num_runs_insufficient=0,
         diagnostics=empty_diagnostics(months=horizon),
-        resolved_assumptions=_resolved_assumptions(),
+        resolved_assumptions=resolved_assumptions(),
     )
 
 

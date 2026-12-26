@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import Locator, Page, TimeoutError, expect
@@ -16,7 +15,6 @@ EXISTING_INDEX_SUFFIX = ".existing_index"
 @dataclass(frozen=True)
 class LiveApp:
     base_url: str
-    db_path: Path
 
 
 def goto_editor(*, page: Page, base_url: str) -> None:
