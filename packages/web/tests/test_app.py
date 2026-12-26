@@ -125,6 +125,21 @@ def _single_person_form_data() -> dict[str, str]:
     return form_data
 
 
+def _count_run_simulation(monkeypatch) -> dict[str, int]:
+    import sys
+
+    app_module = sys.modules["web.simulation_cache"]
+    real_run_simulation = app_module.run_simulation
+    call_count = {"n": 0}
+
+    def spy_run_simulation(plan, **kwargs):
+        call_count["n"] += 1
+        return real_run_simulation(plan, **kwargs)
+
+    monkeypatch.setattr(app_module, "run_simulation", spy_run_simulation)
+    return call_count
+
+
 EDITOR_SECTIONS = [
     ("editor-household", HOUSEHOLD_TITLE),
     ("editor-jobs", JOBS_TITLE),
@@ -879,17 +894,7 @@ def test_results_honors_valid_chart(client: TestClient, plan_id: int) -> None:
 def test_results_caches_simulation_until_plan_changes(
     client: TestClient, plan_id: int, monkeypatch
 ) -> None:
-    import sys
-
-    app_module = sys.modules["web.simulation_cache"]
-    real_run_simulation = app_module.run_simulation
-    call_count = {"n": 0}
-
-    def spy_run_simulation(plan, **kwargs):
-        call_count["n"] += 1
-        return real_run_simulation(plan, **kwargs)
-
-    monkeypatch.setattr(app_module, "run_simulation", spy_run_simulation)
+    call_count = _count_run_simulation(monkeypatch)
 
     first = client.get(f"{RESULTS}?plan={plan_id}&chart={web_charts.DEFAULT_CHART}")
     second = client.get(f"{RESULTS}?plan={plan_id}&chart={web_charts.PORTFOLIO}")
@@ -916,17 +921,7 @@ def test_results_caches_simulation_until_plan_changes(
 def test_results_reruns_simulation_after_settings_key_change(
     client: TestClient, plan_id: int, monkeypatch
 ) -> None:
-    import sys
-
-    app_module = sys.modules["web.simulation_cache"]
-    real_run_simulation = app_module.run_simulation
-    call_count = {"n": 0}
-
-    def spy_run_simulation(plan, **kwargs):
-        call_count["n"] += 1
-        return real_run_simulation(plan, **kwargs)
-
-    monkeypatch.setattr(app_module, "run_simulation", spy_run_simulation)
+    call_count = _count_run_simulation(monkeypatch)
 
     warm = client.get(f"{RESULTS}?plan={plan_id}")
     assert warm.status_code == 200
@@ -953,17 +948,7 @@ def test_results_reruns_simulation_after_settings_key_change(
 def test_home_and_results_share_simulation_cache(
     client: TestClient, plan_id: int, monkeypatch
 ) -> None:
-    import sys
-
-    app_module = sys.modules["web.simulation_cache"]
-    real_run_simulation = app_module.run_simulation
-    call_count = {"n": 0}
-
-    def spy_run_simulation(plan, **kwargs):
-        call_count["n"] += 1
-        return real_run_simulation(plan, **kwargs)
-
-    monkeypatch.setattr(app_module, "run_simulation", spy_run_simulation)
+    call_count = _count_run_simulation(monkeypatch)
 
     home = client.get(f"{HOME}?plan={plan_id}")
     results = client.get(f"{RESULTS}?plan={plan_id}&chart={web_charts.PORTFOLIO}")
