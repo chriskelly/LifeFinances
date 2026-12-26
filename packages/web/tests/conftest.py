@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pytest
 from core.repository import PlanRepository
-from core.settings_repository import SettingsRepository
 from fastapi.testclient import TestClient
 from web.app import create_app
 
@@ -14,8 +13,5 @@ def client(db_path: Path) -> TestClient:
 
 
 @pytest.fixture
-def plan_id(db_path: Path) -> int:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    new_id, _ = plans.ensure_bootstrap(settings_repo=settings)
-    return new_id
+def plan_id(repo: PlanRepository) -> int:
+    return repo.get_or_create_default()[0]

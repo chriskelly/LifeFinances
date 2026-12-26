@@ -276,20 +276,17 @@ def test_home_without_plan_redirects_to_default(
     assert response.headers["location"] == f"{HOME}?plan={plan_id}"
 
 
-def test_home_with_unknown_plan_returns_404(client: TestClient, db_path) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    plans.ensure_bootstrap(settings_repo=settings)
-
+def test_home_with_unknown_plan_returns_404(client: TestClient, plan_id: int) -> None:
     response: httpx.Response = client.get(f"{HOME}?plan=999999")
 
     assert response.status_code == 404
 
 
-def test_home_with_plan_serves_shell(client: TestClient, plan_id: int, db_path) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    plan_id, plan = plans.ensure_bootstrap(settings_repo=settings)
+def test_home_with_plan_serves_shell(
+    client: TestClient, plan_id: int, repo: PlanRepository
+) -> None:
+    plan = repo.get_by_id(plan_id)
+    assert plan is not None
 
     response: httpx.Response = client.get(f"{HOME}?plan={plan_id}")
 
@@ -446,11 +443,10 @@ def test_patch_portfolio_oversized_balance_returns_422_without_persisting(
     )
 
 
-def test_patch_portfolio_updates_only_queried_plan(client, db_path) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    a_id, _ = plans.ensure_bootstrap(settings_repo=settings)
-    b_id, _ = plans.create(name="Other")
+def test_patch_portfolio_updates_only_queried_plan(
+    client: TestClient, plan_id: int, repo: PlanRepository
+) -> None:
+    b_id, _ = repo.create(name="Other")
     expected_balance = Decimal("750000")
 
     response = client.patch(
@@ -459,8 +455,8 @@ def test_patch_portfolio_updates_only_queried_plan(client, db_path) -> None:
     )
 
     assert response.status_code == 200
-    plan_a = plans.get_by_id(a_id)
-    plan_b = plans.get_by_id(b_id)
+    plan_a = repo.get_by_id(plan_id)
+    plan_b = repo.get_by_id(b_id)
     assert plan_a is not None and plan_b is not None
     assert plan_b.portfolio.current_savings_balance == expected_balance
     assert plan_a.portfolio.current_savings_balance != expected_balance
@@ -1224,15 +1220,13 @@ def test_market_assumptions_editor_matches_full_simulation_summary(
     assert summary(editor.text) == summary(results.text)
 
 
-def test_create_plan_redirects_to_new_plan(client: TestClient, db_path) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    plans.ensure_bootstrap(settings_repo=settings)
-
+def test_create_plan_redirects_to_new_plan(
+    client: TestClient, plan_id: int, repo: PlanRepository
+) -> None:
     response = client.post(PLAN_CREATE, follow_redirects=False)
 
     assert response.status_code == 302
-    new_summaries = plans.list()
+    new_summaries = repo.list()
     assert len(new_summaries) == 2
     new_id = max(s.id for s in new_summaries)
     assert response.headers["location"] == f"{HOME}?plan={new_id}"
@@ -1255,37 +1249,35 @@ def test_create_plan_sets_default_when_unset(client: TestClient, db_path) -> Non
 
 
 def test_duplicate_plan_redirects_to_copy(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    source_id, source = plans.ensure_bootstrap(settings_repo=settings)
+    source = repo.get_by_id(plan_id)
+    assert source is not None
     expected_balance = Decimal("123456")
     source.portfolio.current_savings_balance = expected_balance
-    plans.save(source_id, source)
+    repo.save(plan_id, source)
     expected_copy_name = copy_plan_name(
         original_name=source.name, existing=[source.name]
     )
 
     response = client.post(
-        PLAN_DUPLICATE.format(plan_id=source_id),
+        PLAN_DUPLICATE.format(plan_id=plan_id),
         follow_redirects=False,
     )
 
     assert response.status_code == 302
-    new_id = max(s.id for s in plans.list())
-    assert new_id != source_id
+    new_id = max(s.id for s in repo.list())
+    assert new_id != plan_id
     assert response.headers["location"] == f"{HOME}?plan={new_id}"
-    copied = plans.get_by_id(new_id)
+    copied = repo.get_by_id(new_id)
     assert copied is not None
     assert copied.name == expected_copy_name
     assert copied.portfolio.current_savings_balance == expected_balance
 
 
-def test_rename_plan_updates_name(client: TestClient, plan_id: int, db_path) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    plan_id, _ = plans.ensure_bootstrap(settings_repo=settings)
+def test_rename_plan_updates_name(
+    client: TestClient, plan_id: int, repo: PlanRepository
+) -> None:
     expected_name = "Renamed"
 
     response = client.post(
@@ -1295,18 +1287,15 @@ def test_rename_plan_updates_name(client: TestClient, plan_id: int, db_path) -> 
     )
 
     assert response.status_code == 302
-    loaded = plans.get_by_id(plan_id)
+    loaded = repo.get_by_id(plan_id)
     assert loaded is not None
     assert loaded.name == expected_name
 
 
 def test_rename_plan_with_blank_name_returns_400(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    plan_id, _ = plans.ensure_bootstrap(settings_repo=settings)
-    original_plan = plans.get_by_id(plan_id)
+    original_plan = repo.get_by_id(plan_id)
     assert original_plan is not None
     original_name = original_plan.name
 
@@ -1316,19 +1305,17 @@ def test_rename_plan_with_blank_name_returns_400(
     )
 
     assert response.status_code == 400
-    loaded = plans.get_by_id(plan_id)
+    loaded = repo.get_by_id(plan_id)
     assert loaded is not None
     assert loaded.name == original_name
 
 
 def test_set_default_updates_settings(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, db_path, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
     settings = SettingsRepository(db_path=db_path)
-    first_id, _ = plans.ensure_bootstrap(settings_repo=settings)
     second_name = "Second"
-    second_id, _ = plans.create(name=second_name)
+    second_id, _ = repo.create(name=second_name)
 
     response = client.post(
         PLAN_SET_DEFAULT.format(plan_id=second_id),
@@ -1337,17 +1324,15 @@ def test_set_default_updates_settings(
 
     assert response.status_code == 302
     assert settings.get().default_plan_id == second_id
-    assert first_id != second_id
+    assert plan_id != second_id
 
 
 def test_delete_plan_reassigns_default_when_needed(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, db_path, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
     settings_repo = SettingsRepository(db_path=db_path)
-    first_id, _ = plans.ensure_bootstrap(settings_repo=settings_repo)
     second_name = "Second"
-    second_id, _ = plans.create(name=second_name)
+    second_id, _ = repo.create(name=second_name)
     settings_repo.save(
         settings_repo.get().model_copy(update={"default_plan_id": second_id})
     )
@@ -1358,19 +1343,17 @@ def test_delete_plan_reassigns_default_when_needed(
     )
 
     assert response.status_code == 302
-    assert plans.get_by_id(second_id) is None
-    assert settings_repo.get().default_plan_id == first_id
-    assert response.headers["location"] == f"{HOME}?plan={first_id}"
+    assert repo.get_by_id(second_id) is None
+    assert settings_repo.get().default_plan_id == plan_id
+    assert response.headers["location"] == f"{HOME}?plan={plan_id}"
 
 
 def test_delete_plan_redirects_to_real_id_when_default_is_none(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, db_path, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
     settings_repo = SettingsRepository(db_path=db_path)
-    first_id, _ = plans.ensure_bootstrap(settings_repo=settings_repo)
     second_name = "Second"
-    second_id, _ = plans.create(name=second_name)
+    second_id, _ = repo.create(name=second_name)
     settings_repo.save(settings_repo.get().model_copy(update={"default_plan_id": None}))
 
     response = client.post(
@@ -1379,28 +1362,23 @@ def test_delete_plan_redirects_to_real_id_when_default_is_none(
     )
 
     assert response.status_code == 302
-    assert plans.get_by_id(second_id) is None
-    assert settings_repo.get().default_plan_id == first_id
-    assert response.headers["location"] == f"{HOME}?plan={first_id}"
+    assert repo.get_by_id(second_id) is None
+    assert settings_repo.get().default_plan_id == plan_id
+    assert response.headers["location"] == f"{HOME}?plan={plan_id}"
 
 
-def test_delete_last_plan_rejected(client: TestClient, plan_id: int, db_path) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    only_id, _ = plans.ensure_bootstrap(settings_repo=settings)
-
-    response = client.post(PLAN_DELETE.format(plan_id=only_id))
+def test_delete_last_plan_rejected(
+    client: TestClient, plan_id: int, repo: PlanRepository
+) -> None:
+    response = client.post(PLAN_DELETE.format(plan_id=plan_id))
 
     assert response.status_code == 400
-    assert len(plans.list()) == 1
+    assert len(repo.list()) == 1
 
 
 def test_delete_last_loadable_rejected_when_corrupt_sibling_exists(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, db_path, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    good_id, _ = plans.ensure_bootstrap(settings_repo=settings)
     conn = sqlite3.connect(db_path)
     try:
         conn.execute(
@@ -1411,46 +1389,41 @@ def test_delete_last_loadable_rejected_when_corrupt_sibling_exists(
     finally:
         conn.close()
 
-    response = client.post(PLAN_DELETE.format(plan_id=good_id))
+    response = client.post(PLAN_DELETE.format(plan_id=plan_id))
 
     assert response.status_code == 400
-    assert plans.get_by_id(good_id) is not None
-    assert len(plans.list()) == 2
+    assert repo.get_by_id(plan_id) is not None
+    assert len(repo.list()) == 2
 
 
 def test_delete_sibling_keeps_active_plan(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, db_path, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
     settings = SettingsRepository(db_path=db_path)
-    active_id, _ = plans.ensure_bootstrap(settings_repo=settings)
-    sibling_id, _ = plans.create(name="Sibling")
-    other_id, _ = plans.create(name="Other")
+    sibling_id, _ = repo.create(name="Sibling")
+    other_id, _ = repo.create(name="Other")
     settings.save(settings.get().model_copy(update={"default_plan_id": other_id}))
 
     response = client.post(
         PLAN_DELETE.format(plan_id=sibling_id),
-        data={RETURN_PLAN: str(active_id)},
+        data={RETURN_PLAN: str(plan_id)},
         follow_redirects=False,
     )
 
     assert response.status_code == 302
-    assert plans.get_by_id(sibling_id) is None
-    assert response.headers["location"] == f"{HOME}?plan={active_id}"
+    assert repo.get_by_id(sibling_id) is None
+    assert response.headers["location"] == f"{HOME}?plan={plan_id}"
 
 
 def test_delete_unknown_plan_returns_404(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    plans.ensure_bootstrap(settings_repo=settings)
-    before = plans.list()
+    before = repo.list()
 
     response = client.post(PLAN_DELETE.format(plan_id=999_999))
 
     assert response.status_code == 404
-    assert plans.list() == before
+    assert repo.list() == before
 
 
 def test_results_without_plan_returns_404(client: TestClient, plan_id: int) -> None:
@@ -1471,11 +1444,8 @@ def test_patch_portfolio_without_plan_returns_404(
 
 
 def test_delete_unparseable_plan_succeeds_without_loading_json(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, db_path, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
-    settings = SettingsRepository(db_path=db_path)
-    good_id, _ = plans.ensure_bootstrap(settings_repo=settings)
     conn = sqlite3.connect(db_path)
     try:
         cur = conn.execute(
@@ -1494,16 +1464,15 @@ def test_delete_unparseable_plan_succeeds_without_loading_json(
     )
 
     assert response.status_code == 302
-    assert plans.get_by_id(corrupt_id) is None
-    assert plans.exists(good_id)
-    assert response.headers["location"] == f"{HOME}?plan={good_id}"
+    assert repo.get_by_id(corrupt_id) is None
+    assert repo.exists(plan_id)
+    assert response.headers["location"] == f"{HOME}?plan={plan_id}"
 
 
 def test_home_delete_form_requires_confirm(
-    client: TestClient, plan_id: int, db_path
+    client: TestClient, plan_id: int, repo: PlanRepository
 ) -> None:
-    plans = PlanRepository(db_path=db_path)
-    plans.create(name="Second")
+    repo.create(name="Second")
 
     response = client.get(f"{HOME}?plan={plan_id}")
 
