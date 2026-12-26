@@ -6,6 +6,7 @@ from xml.etree import ElementTree
 
 import httpx2 as httpx
 import pytest
+import web.forms as forms_module
 from core.defaults import DEFAULT_PLAN_NAME, default_plan
 from core.job import Job
 from core.models import AppSettings, InflationConfig, PlanningReturnsConfig
@@ -44,7 +45,9 @@ from web.forms import (
     RESIDENCE_STATE_REQUEST_ISSUE_URL,
     RESIDENCE_STATE_REQUEST_LINK_TEXT,
     RETURN_PLAN,
+    SS_TAXABLE_FRACTION,
     TAX_MODELED_STATES,
+    HouseholdForm,
 )
 from web.resolved_assumptions import UNAVAILABLE_MESSAGE
 from web.routes import (
@@ -742,7 +745,7 @@ def test_patch_household_preserves_stored_percent_fields_when_omitted(
     stored_trust_factor = Decimal("0.75")
     seeded = repo.get_by_id(plan_id)
     assert seeded is not None
-    seeded.household.ss_pension_taxable_fraction = stored_taxable_fraction
+    seeded.household.ss_taxable_fraction = stored_taxable_fraction
     seeded.household.social_security_trust_factor = stored_trust_factor
     repo.save(plan_id, seeded)
     form_data = _household_form_data()
@@ -753,8 +756,60 @@ def test_patch_household_preserves_stored_percent_fields_when_omitted(
     assert response.status_code == 200
     after = repo.get_by_id(plan_id)
     assert after is not None
-    assert after.household.ss_pension_taxable_fraction == stored_taxable_fraction
+    assert after.household.ss_taxable_fraction == stored_taxable_fraction
     assert after.household.social_security_trust_factor == stored_trust_factor
+
+
+def test_patch_household_sets_ss_taxable_fraction(
+    client: TestClient, repo: PlanRepository, plan_id: int
+) -> None:
+    form_data = _household_form_data()
+    form_data[HAS_PARTNER] = "on"
+    form_data[SS_TAXABLE_FRACTION] = "65"
+
+    response = client.patch(f"{PLAN_HOUSEHOLD}?plan={plan_id}", data=form_data)
+
+    assert response.status_code == 200
+    after = repo.get_by_id(plan_id)
+    assert after is not None
+    assert after.household.ss_taxable_fraction == Decimal("0.65")
+
+
+def test_patch_household_ignores_old_ss_pension_fraction_form_field(
+    client: TestClient, repo: PlanRepository, plan_id: int
+) -> None:
+    stored_taxable_fraction = Decimal("0.55")
+    seeded = repo.get_by_id(plan_id)
+    assert seeded is not None
+    seeded.household.ss_taxable_fraction = stored_taxable_fraction
+    repo.save(plan_id, seeded)
+    form_data = _household_form_data()
+    form_data[HAS_PARTNER] = "on"
+    form_data["ss_pension_taxable_fraction"] = "99"
+
+    response = client.patch(f"{PLAN_HOUSEHOLD}?plan={plan_id}", data=form_data)
+
+    assert response.status_code == 200
+    after = repo.get_by_id(plan_id)
+    assert after is not None
+    assert after.household.ss_taxable_fraction == stored_taxable_fraction
+
+
+def test_editor_household_renders_ss_taxable_fraction_field(
+    client: TestClient, plan_id: int
+) -> None:
+    response: httpx.Response = client.get(f"{HOME}?plan={plan_id}")
+
+    assert response.status_code == 200
+    assert "Social Security taxable fraction" in response.text
+    assert f'name="{SS_TAXABLE_FRACTION}"' in response.text
+    assert "SS &amp; pension taxable fraction" not in response.text
+
+
+def test_household_form_drops_old_ss_pension_fraction_name() -> None:
+    assert not hasattr(forms_module, "SS_PENSION_TAXABLE_FRACTION")
+    assert "ss_pension_taxable_fraction" not in HouseholdForm.model_fields
+    assert SS_TAXABLE_FRACTION in HouseholdForm.model_fields
 
 
 def test_patch_household_keeps_explicit_single_status_with_partner(

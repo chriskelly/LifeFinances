@@ -92,13 +92,13 @@
       </label>
       <a href="{{ forms.RESIDENCE_STATE_REQUEST_ISSUE_URL }}" target="_blank" rel="noopener" title="Vote for additional state income-tax models">{{ forms.RESIDENCE_STATE_REQUEST_LINK_TEXT }}</a>
       <label>
-        SS &amp; pension taxable fraction
+        Social Security taxable fraction
         <input
           type="text"
           inputmode="decimal"
           class="percent-input"
-          name="{{ forms.SS_PENSION_TAXABLE_FRACTION }}"
-          value="{{ plan.household.ss_pension_taxable_fraction|percent }}"
+          name="{{ forms.SS_TAXABLE_FRACTION }}"
+          value="{{ plan.household.ss_taxable_fraction|percent }}"
         >
       </label>
       <label>

@@ -3,7 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator, model_validator
 
 from core.accounts import Account
 from core.contributions import Contribution
@@ -190,7 +190,14 @@ class Household(BaseModel):
     social_security_trust_factor: Decimal = Field(default=Decimal(1), ge=0, le=1)
     filing_status: FilingStatus | None = None
     residence_state: str | None = None
-    ss_pension_taxable_fraction: Decimal = Field(default=Decimal("0.80"), ge=0, le=1)
+    ss_taxable_fraction: Decimal = Field(
+        default=Decimal("0.85"),
+        ge=0,
+        le=1,
+        validation_alias=AliasChoices(
+            "ss_taxable_fraction", "ss_pension_taxable_fraction"
+        ),
+    )
 
     @property
     def people(self) -> tuple[PersonHousehold, ...]:

@@ -132,7 +132,7 @@ PERSON2_MAX_AGE_YEARS = "person2_max_age_years"
 HAS_PARTNER = "has_partner"
 FILING_STATUS = "filing_status"
 RESIDENCE_STATE = "residence_state"
-SS_PENSION_TAXABLE_FRACTION = "ss_pension_taxable_fraction"
+SS_TAXABLE_FRACTION = "ss_taxable_fraction"
 SOCIAL_SECURITY_TRUST_FACTOR = "social_security_trust_factor"
 
 FILING_STATUSES: tuple[FilingStatus, ...] = get_args(FilingStatus)
@@ -204,8 +204,9 @@ def parse_filing_status(raw: str) -> FilingStatus:
 def parse_residence_state(raw: str) -> str | None:
     """Map a residence-state selection to a stored value, or `None` for no state tax.
 
-    Anything outside `TAX_MODELED_STATES` is rejected rather than stored, because
-    the tax layer silently treats an unknown state as zero state income tax.
+    Anything outside `TAX_MODELED_STATES` is rejected rather than stored, so the
+    web layer prevents unsupported states; the tax kernel raises `ValueError` if
+    an unmodeled stored state reaches it.
     """
     if raw == RESIDENCE_STATE_NONE:
         return None
@@ -433,7 +434,7 @@ class HouseholdForm(BaseModel):
     # alone. Clearing residence state is the explicit RESIDENCE_STATE_NONE
     # selection, not an omitted field.
     residence_state: str | None = None
-    ss_pension_taxable_fraction: Decimal | None = None
+    ss_taxable_fraction: Decimal | None = None
     social_security_trust_factor: Decimal | None = None
     has_partner: bool = False
     person2_birth_month: int | None = None
@@ -477,8 +478,8 @@ class HouseholdForm(BaseModel):
         data["filing_status"] = self.filing_status
         if self.residence_state is not None:
             data["residence_state"] = parse_residence_state(self.residence_state)
-        if self.ss_pension_taxable_fraction is not None:
-            data["ss_pension_taxable_fraction"] = self.ss_pension_taxable_fraction
+        if self.ss_taxable_fraction is not None:
+            data["ss_taxable_fraction"] = self.ss_taxable_fraction
         if self.social_security_trust_factor is not None:
             data["social_security_trust_factor"] = self.social_security_trust_factor
         household = Household.model_validate(data)

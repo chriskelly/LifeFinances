@@ -664,7 +664,7 @@ def _register_patch_routes(web_app: FastAPI) -> None:
         repo: RepoDep,
         selected: PlanDep,
         residence_state: Annotated[str | None, Form()] = None,
-        ss_pension_taxable_fraction: Annotated[str | None, Form()] = None,
+        ss_taxable_fraction: Annotated[str | None, Form()] = None,
         social_security_trust_factor: Annotated[str | None, Form()] = None,
         has_partner: Annotated[bool, Form()] = False,
         person2_birth_month: Annotated[int | None, Form()] = None,
@@ -678,9 +678,7 @@ def _register_patch_routes(web_app: FastAPI) -> None:
                 person1_max_age_years=person1_max_age_years,
                 filing_status=forms.parse_filing_status(filing_status),
                 residence_state=residence_state,
-                ss_pension_taxable_fraction=percent.parse_optional_percent(
-                    ss_pension_taxable_fraction
-                ),
+                ss_taxable_fraction=percent.parse_optional_percent(ss_taxable_fraction),
                 social_security_trust_factor=percent.parse_optional_percent(
                     social_security_trust_factor
                 ),
