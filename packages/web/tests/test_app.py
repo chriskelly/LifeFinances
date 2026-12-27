@@ -54,6 +54,8 @@ from web.resolved_assumptions import UNAVAILABLE_MESSAGE
 from web.routes import (
     EDITOR_HOUSEHOLD,
     EDITOR_MARKET_ASSUMPTIONS,
+    EDITOR_PORTFOLIO,
+    EDITOR_SETTINGS,
     FAVICON,
     FAVICON_SVG,
     HOME,
@@ -219,6 +221,91 @@ def test_editor_household_residence_state_help_contains_request_link(
     assert 'title="Vote for additional state income-tax models"' in bubble
     assert 'target="_blank"' in bubble
     assert 'rel="noopener"' in bubble
+
+
+def test_editor_household_remaining_help_tooltips_and_exemptions(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_HOUSEHOLD}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    assert body.count('aria-label="Help for Max age"') == 2
+    assert (
+        "When the simulation ends. The simulation runs until the later of you "
+        "or your partner's Max age." in body
+    )
+    assert 'aria-label="Help for Include a partner"' in body
+    assert (
+        "Adds a partner to the household so you can enter their birth date, "
+        "jobs, Social Security, and earnings. Turning this off removes their "
+        "jobs and Social Security earnings when saved." in body
+    )
+    assert 'aria-label="Help for Social Security taxable fraction"' in body
+    assert (
+        "Share of Social Security benefits included in federal ordinary "
+        "income and therefore subject to taxation (85% is the max). Read more "
+        "here:" in body
+    )
+    assert (
+        '<a href="https://www.ssa.gov/faqs/en/questions/KA-02471.html" '
+        'target="_blank" rel="noopener">'
+        "https://www.ssa.gov/faqs/en/questions/KA-02471.html</a>. State tax "
+        "excludes Social Security in both modeled states." in body
+    )
+    assert 'aria-label="Help for Social Security trust factor"' in body
+    assert (
+        "How much you trust social security (100% = full projected benefits). "
+        "Scales each person's payments by this amount." in body
+    )
+    assert 'aria-label="Help for Month of Birth"' not in body
+    assert 'aria-label="Help for Filing status"' not in body
+
+
+def test_editor_portfolio_moves_note_into_savings_balance_help(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_PORTFOLIO}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    assert '<p class="helper-text">' not in body
+    assert 'aria-label="Help for Total savings balance"' in body
+    assert (
+        "Current portfolio balance in today's dollars. For more accurate "
+        "results, use post-tax value of accounts and exclude home equity and "
+        "real estate." in body
+    )
+
+
+def test_editor_settings_key_help_contains_api_key_links(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_SETTINGS}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    assert 'aria-label="Help for FRED API key"' in body
+    assert (
+        "Optional FRED API key used to refresh suggested inflation (T10YIE). "
+        "Without one, you're using the older cached values. The key is "
+        "available for free here:" in body
+    )
+    assert (
+        '<a href="https://fred.stlouisfed.org/docs/api/api_key.html" '
+        'target="_blank" rel="noopener">'
+        "https://fred.stlouisfed.org/docs/api/api_key.html</a>" in body
+    )
+    assert 'aria-label="Help for EOD API key"' in body
+    assert (
+        "Optional EOD Historical Data API key used to refresh the S&P 500 "
+        "close for CAPE-based planning returns. Without one, you're using the "
+        "older cached values. The key is available for free here:" in body
+    )
+    assert (
+        '<a href="https://eodhd.com/" target="_blank" rel="noopener">'
+        "https://eodhd.com/</a>" in body
+    )
 
 
 def test_editor_household_partner_toggle_always_confirms_on_remove(

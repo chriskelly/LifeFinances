@@ -24,25 +24,31 @@
           >
         </span>
       </label>
-      <label>
-        Max age
-        <input
-          type="number"
-          name="{{ forms.PERSON1_MAX_AGE_YEARS }}"
-          value="{{ plan.household.person1.max_age_years }}"
-        >
-      </label>
+      <div class="field-with-help">
+        <label>
+          Max age
+          <input
+            type="number"
+            name="{{ forms.PERSON1_MAX_AGE_YEARS }}"
+            value="{{ plan.household.person1.max_age_years }}"
+          >
+        </label>
+        {{ field_help.help("Max age", editor_help.MAX_AGE_HELP) }}
+      </div>
     </fieldset>
-    <label class="partner-toggle">
-      <input
-        type="checkbox"
-        name="{{ forms.HAS_PARTNER }}"
-        data-confirm-partner-remove
-        data-confirm-message="{{ forms.REMOVE_PARTNER_CONFIRM }}"
-        {% if plan.household.person2 %}checked{% endif %}
-      >
-      Include a partner
-    </label>
+    <div class="field-with-help">
+      <label class="partner-toggle">
+        <input
+          type="checkbox"
+          name="{{ forms.HAS_PARTNER }}"
+          data-confirm-partner-remove
+          data-confirm-message="{{ forms.REMOVE_PARTNER_CONFIRM }}"
+          {% if plan.household.person2 %}checked{% endif %}
+        >
+        Include a partner
+      </label>
+      {{ field_help.help("Include a partner", editor_help.INCLUDE_PARTNER_HELP) }}
+    </div>
     <fieldset class="person-fields partner-fields">
       <legend>Partner</legend>
       <label>
@@ -62,15 +68,18 @@
           >
         </span>
       </label>
-      <label>
-        Max age
-        <input
-          type="number"
-          name="{{ forms.PERSON2_MAX_AGE_YEARS }}"
-          value="{{ plan.household.person2.max_age_years if plan.household.person2 else '' }}"
-          {% if not plan.household.person2 %}disabled{% endif %}
-        >
-      </label>
+      <div class="field-with-help">
+        <label>
+          Max age
+          <input
+            type="number"
+            name="{{ forms.PERSON2_MAX_AGE_YEARS }}"
+            value="{{ plan.household.person2.max_age_years if plan.household.person2 else '' }}"
+            {% if not plan.household.person2 %}disabled{% endif %}
+          >
+        </label>
+        {{ field_help.help("Max age", editor_help.MAX_AGE_HELP) }}
+      </div>
     </fieldset>
     <fieldset class="tax-fields">
       <legend>Taxes</legend>
@@ -96,26 +105,34 @@
         <p>{{ editor_help.RESIDENCE_STATE_HELP }} {{ field_help.link(forms.RESIDENCE_STATE_REQUEST_ISSUE_URL, forms.RESIDENCE_STATE_REQUEST_LINK_TEXT, title="Vote for additional state income-tax models") }}</p>
         {% endcall %}
       </div>
-      <label>
-        Social Security taxable fraction
-        <input
-          type="text"
-          inputmode="decimal"
-          class="percent-input"
-          name="{{ forms.SS_TAXABLE_FRACTION }}"
-          value="{{ plan.household.ss_taxable_fraction|percent }}"
-        >
-      </label>
-      <label>
-        Social Security trust factor
-        <input
-          type="text"
-          inputmode="decimal"
-          class="percent-input"
-          name="{{ forms.SOCIAL_SECURITY_TRUST_FACTOR }}"
-          value="{{ plan.household.social_security_trust_factor|percent }}"
-        >
-      </label>
+      <div class="field-with-help">
+        <label>
+          Social Security taxable fraction
+          <input
+            type="text"
+            inputmode="decimal"
+            class="percent-input"
+            name="{{ forms.SS_TAXABLE_FRACTION }}"
+            value="{{ plan.household.ss_taxable_fraction|percent }}"
+          >
+        </label>
+        {% call field_help.help("Social Security taxable fraction") %}
+        <p>{{ editor_help.SS_TAXABLE_FRACTION_HELP }}{{ field_help.link(editor_help.SSA_SS_TAXATION_URL) }}{{ editor_help.SS_TAXABLE_FRACTION_STATE_NOTE }}</p>
+        {% endcall %}
+      </div>
+      <div class="field-with-help">
+        <label>
+          Social Security trust factor
+          <input
+            type="text"
+            inputmode="decimal"
+            class="percent-input"
+            name="{{ forms.SOCIAL_SECURITY_TRUST_FACTOR }}"
+            value="{{ plan.household.social_security_trust_factor|percent }}"
+          >
+        </label>
+        {{ field_help.help("Social Security trust factor", editor_help.SS_TRUST_FACTOR_HELP) }}
+      </div>
     </fieldset>
   </form>
 </details>

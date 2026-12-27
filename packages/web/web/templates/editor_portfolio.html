@@ -1,3 +1,4 @@
+{% import "_field_help.html" as field_help %}
 <details class="editor-section" id="editor-portfolio">
   <summary class="editor-section-summary"><h2>{{ sections.PORTFOLIO_TITLE }}</h2></summary>
   <form
@@ -5,18 +6,18 @@
     hx-trigger="input changed delay:750ms"
     hx-swap="none"
   >
-    <p class="helper-text">
-      Investment accounts only — exclude home equity and real estate.
-    </p>
-    <label>
-      Total savings balance
-      <input
-        type="text"
-        inputmode="decimal"
-        class="currency-input"
-        name="{{ forms.CURRENT_SAVINGS_BALANCE }}"
-        value="{{ plan.portfolio.current_savings_balance|usd }}"
-      >
-    </label>
+    <div class="field-with-help">
+      <label>
+        Total savings balance
+        <input
+          type="text"
+          inputmode="decimal"
+          class="currency-input"
+          name="{{ forms.CURRENT_SAVINGS_BALANCE }}"
+          value="{{ plan.portfolio.current_savings_balance|usd }}"
+        >
+      </label>
+      {{ field_help.help("Total savings balance", editor_help.CURRENT_SAVINGS_BALANCE_HELP) }}
+    </div>
   </form>
 </details>
