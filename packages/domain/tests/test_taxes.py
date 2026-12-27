@@ -309,28 +309,26 @@ def _job_income(
     *,
     horizon: int,
     person1_gross: list[Decimal],
-    person1_deferred: list[Decimal] | None = None,
     person1_ss_covered: list[Decimal] | None = None,
 ) -> JobIncomeProjection:
-    deferred = person1_deferred if person1_deferred is not None else _zeros(horizon)
     # SS-covered wages default to zero; pass person1_ss_covered only for FICA SS tests.
     ss_covered = (
         person1_ss_covered if person1_ss_covered is not None else _zeros(horizon)
     )
-    person1 = PersonJobIncome(
-        gross=person1_gross, ss_covered_gross=ss_covered, tax_deferred=deferred
-    )
+    person1 = PersonJobIncome(gross=person1_gross, ss_covered_gross=ss_covered)
     person2 = PersonJobIncome(
         gross=_zeros(horizon),
         ss_covered_gross=_zeros(horizon),
-        tax_deferred=_zeros(horizon),
     )
     return JobIncomeProjection(
         person1=person1,
         person2=person2,
         total_gross=person1_gross,
         total_ss_covered_gross=ss_covered,
-        total_tax_deferred=deferred,
+        payroll_contributions=[],
+        total_payroll_requested=_zeros(horizon),
+        total_payroll_actual=_zeros(horizon),
+        total_pre_tax_payroll=_zeros(horizon),
     )
 
 
@@ -616,7 +614,6 @@ def test_job_income_after_deferrals_is_ordinary_and_fica_stays_on_gross() -> Non
     job_income = _job_income(
         horizon=horizon,
         person1_gross=[monthly_gross] * horizon,
-        person1_deferred=[monthly_deferred] * horizon,
         person1_ss_covered=[monthly_gross] * horizon,
     )
     expected = _expected_tax(
@@ -631,6 +628,7 @@ def test_job_income_after_deferrals_is_ordinary_and_fica_stays_on_gross() -> Non
         job_income=job_income,
         social_security=_zero_ss(horizon),
         pension=_zero_pension(horizon),
+        pre_tax_contributions=[monthly_deferred] * horizon,
     )
 
     assert abs(
@@ -643,6 +641,74 @@ def test_job_income_after_deferrals_is_ordinary_and_fica_stays_on_gross() -> Non
     )
     assert breakdown.fica_medicare[0] == expected_medicare
     assert breakdown.fica_social_security[0] == expected_social_security
+
+
+def test_monthly_tax_weights_floor_over_deducted_non_ss_month() -> None:
+    plan = _plan(filing_status="single", residence_state=None)
+    timeline = Timeline(plan, today=date(2026, 1, 1))
+    horizon = timeline.horizon_months
+    gross = _zeros(horizon)
+    gross[0] = Decimal("1_000.00")
+    for month in range(1, 12):
+        gross[month] = Decimal("5_000.00")
+    deductions = _zeros(horizon)
+    deductions[0] = Decimal("3_000.00")
+    job_income = _job_income(horizon=horizon, person1_gross=gross)
+    expected = _expected_tax(
+        filing_status="single",
+        state=None,
+        ordinary=Decimal("53_000"),
+    )
+
+    breakdown = compute_taxes(
+        plan=plan,
+        timeline=timeline,
+        job_income=job_income,
+        social_security=_zero_ss(horizon),
+        pension=_zero_pension(horizon),
+        pre_tax_contributions=deductions,
+    )
+
+    assert breakdown.federal_income[0] == Decimal("0.00")
+    assert all(value <= Decimal("0.00") for value in breakdown.federal_income)
+    assert abs(
+        _year_total(breakdown.federal_income) - expected.federal_ordinary
+    ) <= Decimal("0.03")
+
+
+def test_pre_tax_deduction_floor_preserves_social_security_ordinary_and_state_exclusion() -> (
+    None
+):
+    plan = _plan(filing_status="single", residence_state="California")
+    timeline = Timeline(plan, today=date(2026, 1, 1))
+    horizon = timeline.horizon_months
+    monthly_gross = Decimal("1_000.00")
+    monthly_ss = Decimal("2_000.00")
+    monthly_deduction = Decimal("1_500.00")
+    job_income = _job_income(horizon=horizon, person1_gross=[monthly_gross] * horizon)
+    expected = _expected_tax(
+        filing_status="single",
+        state="California",
+        ordinary=Decimal("20_400"),
+        social_security=Decimal("20_400"),
+    )
+
+    breakdown = compute_taxes(
+        plan=plan,
+        timeline=timeline,
+        job_income=job_income,
+        social_security=_ss(horizon, monthly=monthly_ss),
+        pension=_zero_pension(horizon),
+        pre_tax_contributions=[monthly_deduction] * horizon,
+    )
+
+    assert abs(
+        _year_total(breakdown.federal_income) - expected.federal_ordinary
+    ) <= Decimal("0.06")
+    assert abs(_year_total(breakdown.state_income) - expected.state) <= Decimal("0.06")
+    assert expected.state == Decimal("0.00")
+    assert all(value <= Decimal("0.00") for value in breakdown.federal_income)
+    assert all(value <= Decimal("0.00") for value in breakdown.state_income)
 
 
 def test_state_tax_excludes_taxable_social_security() -> None:
