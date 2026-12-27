@@ -30,7 +30,6 @@
     {% if is_custom_pension %}<input type="hidden" name="jobs[{{ index }}].{{ forms.PENSION_AGE_FACTOR_TABLE }}" value="{{ forms.encode_age_factor_table(job.pension.age_factor_table) }}">{% endif %}
     <label>Label <input type="text" data-summary-source name="jobs[{{ index }}].label" value="{{ (job.label or '') if job else '' }}"></label>
     <label>Annual income <input type="text" inputmode="decimal" class="currency-input" name="jobs[{{ index }}].annual_income" value="{{ (job.annual_income if job else 0)|usd }}"></label>
-    <label>Annual tax-deferred <input type="text" inputmode="decimal" class="currency-input" name="jobs[{{ index }}].annual_tax_deferred" value="{{ (job.annual_tax_deferred if job else 0)|usd }}"></label>
     <label>Annual raise (above inflation) <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].annual_raise" value="{{ (job.annual_raise if job else 0)|percent }}"></label>
     <label class="checkbox-label"><input type="checkbox" name="jobs[{{ index }}].social_security_eligible" value="on"{% if (not job) or job.social_security_eligible %} checked{% endif %}> Social Security eligible</label>
     <div class="boundary-field">Start {{ boundary.boundary_control("jobs[" ~ index ~ "].start", boundaries.to_form(job.start) if job else {"kind": boundaries.KIND_NOW}, choices, allow_now=True) }}</div>
