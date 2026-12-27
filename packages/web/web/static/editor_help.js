@@ -190,18 +190,14 @@
     "scroll",
     function () {
       pruneDisconnected();
-      if (currentTip && currentTip.isConnected && currentTip.open) {
-        positionBubble(currentTip);
-      }
+      if (currentTip && currentTip.open) positionBubble(currentTip);
     },
     true
   );
 
   window.addEventListener("resize", function () {
     pruneDisconnected();
-    if (currentTip && currentTip.isConnected && currentTip.open) {
-      positionBubble(currentTip);
-    }
+    if (currentTip && currentTip.open) positionBubble(currentTip);
   });
 
   document.addEventListener("htmx:afterSwap", pruneDisconnected);

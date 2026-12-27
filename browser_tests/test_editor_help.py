@@ -11,11 +11,12 @@ def _help(page: Page, section: str, label: str):
 
 def _assert_inside_viewport(page: Page, box) -> None:
     viewport = page.viewport_size
+    margin = 8
     assert viewport is not None and box is not None
-    assert box["x"] >= 0, (box, viewport)
-    assert box["y"] >= 0, (box, viewport)
-    assert box["x"] + box["width"] <= viewport["width"], (box, viewport)
-    assert box["y"] + box["height"] <= viewport["height"], (box, viewport)
+    assert box["x"] >= margin, (box, viewport)
+    assert box["y"] >= margin, (box, viewport)
+    assert box["x"] + box["width"] <= viewport["width"] - margin, (box, viewport)
+    assert box["y"] + box["height"] <= viewport["height"] - margin, (box, viewport)
 
 
 def _assert_help_text_clear(tip) -> None:
@@ -25,8 +26,15 @@ def _assert_help_text_clear(tip) -> None:
     rects = tip.evaluate(
         """el => {
           const wrapper = el.parentElement;
-          const walker = document.createTreeWalker(wrapper, NodeFilter.SHOW_TEXT);
           const rects = [];
+          wrapper
+            .querySelectorAll("input, select, textarea, button")
+            .forEach(function (node) {
+              if (el.contains(node)) return;
+              const rect = node.getBoundingClientRect();
+              if (rect.width && rect.height) rects.push(rect.toJSON());
+            });
+          const walker = document.createTreeWalker(wrapper, NodeFilter.SHOW_TEXT);
           while (walker.nextNode()) {
             const node = walker.currentNode;
             if (!node.textContent.trim()) continue;

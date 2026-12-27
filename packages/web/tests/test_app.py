@@ -215,12 +215,8 @@ def test_editor_household_residence_state_help_contains_request_link(
     assert 'aria-label="Help for Residence state"' in body
     assert "data-help-tip" in body
     assert 'role="tooltip"' not in body
-    help_label = body.index('aria-label="Help for Residence state"')
-    bubble_start = body.index('<div class="help-tip-bubble">', help_label)
-    bubble_end = body.index("</details>", bubble_start)
-    link_start = body.index(f'href="{RESIDENCE_STATE_REQUEST_ISSUE_URL}"')
-    assert bubble_start < link_start < bubble_end
-    bubble = body[bubble_start:bubble_end]
+    bubble = _help_bubble(body, "Residence state")
+    assert f'href="{RESIDENCE_STATE_REQUEST_ISSUE_URL}"' in bubble
     assert (
         "State income tax is modeled only for the states offered in this menu."
         in bubble
