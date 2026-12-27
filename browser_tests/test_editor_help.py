@@ -1,12 +1,6 @@
 from playwright.sync_api import Page, expect
 
-from browser_tests.support import add_row, open_section, section_rows
-
-
-def _help(page: Page, section: str, label: str):
-    return page.locator(
-        f"{section} details.help-tip:has(> summary[aria-label='Help for {label}'])"
-    )
+from browser_tests.support import add_row, help_tip, open_section, section_rows
 
 
 def _assert_inside_viewport(page: Page, box) -> None:
@@ -65,18 +59,20 @@ def _assert_help_text_clear(tip) -> None:
 
 def test_residence_state_help_keyboard_focus_and_escape(editor_page: Page) -> None:
     open_section(page=editor_page, section="#editor-household")
-    help_tip = _help(editor_page, "#editor-household", "Residence state")
-    summary = help_tip.locator("> summary")
-    bubble = help_tip.locator(".help-tip-bubble")
+    tip = help_tip(
+        scope=editor_page, section="#editor-household", label="Residence state"
+    )
+    summary = tip.locator("> summary")
+    bubble = tip.locator(".help-tip-bubble")
     link = bubble.locator("a")
 
-    expect(help_tip).not_to_have_js_property("open", True)
+    expect(tip).not_to_have_js_property("open", True)
     expect(bubble).to_be_hidden()
 
     summary.focus()
     editor_page.keyboard.press("Enter")
 
-    expect(help_tip).to_have_js_property("open", True)
+    expect(tip).to_have_js_property("open", True)
     expect(bubble).to_be_visible()
     expect(link).to_be_visible()
     expect(link).to_have_attribute(
@@ -88,17 +84,17 @@ def test_residence_state_help_keyboard_focus_and_escape(editor_page: Page) -> No
 
     editor_page.keyboard.press("Tab")
     assert link.evaluate("element => document.activeElement === element")
-    expect(help_tip).to_have_js_property("open", True)
+    expect(tip).to_have_js_property("open", True)
 
     editor_page.keyboard.press("Escape")
-    expect(help_tip).not_to_have_js_property("open", True)
+    expect(tip).not_to_have_js_property("open", True)
     assert summary.evaluate("element => document.activeElement === element")
 
     # Keyboard focus alone opens unpinned and closes when focus leaves.
     select = editor_page.locator("#editor-household select[name='residence_state']")
     select.focus()
     editor_page.keyboard.press("Tab")
-    expect(help_tip).to_have_js_property("open", True)
+    expect(tip).to_have_js_property("open", True)
     outline = summary.evaluate(
         """el => {
           const style = getComputedStyle(el);
@@ -107,22 +103,24 @@ def test_residence_state_help_keyboard_focus_and_escape(editor_page: Page) -> No
     )
     assert outline == {"width": "2px", "style": "solid"}
     editor_page.keyboard.press("Shift+Tab")
-    expect(help_tip).not_to_have_js_property("open", True)
+    expect(tip).not_to_have_js_property("open", True)
 
     summary.focus()
     editor_page.keyboard.press("Space")
-    expect(help_tip).to_have_js_property("open", True)
+    expect(tip).to_have_js_property("open", True)
     editor_page.keyboard.press("Space")
-    expect(help_tip).not_to_have_js_property("open", True)
+    expect(tip).not_to_have_js_property("open", True)
 
 
 def test_residence_state_help_click_pins_and_outside_click_closes(
     editor_page: Page,
 ) -> None:
     open_section(page=editor_page, section="#editor-household")
-    help_tip = _help(editor_page, "#editor-household", "Residence state")
-    summary = help_tip.locator("> summary")
-    bubble = help_tip.locator(".help-tip-bubble")
+    tip = help_tip(
+        scope=editor_page, section="#editor-household", label="Residence state"
+    )
+    summary = tip.locator("> summary")
+    bubble = tip.locator(".help-tip-bubble")
 
     assert (
         editor_page.locator(
@@ -143,7 +141,9 @@ def test_residence_state_help_click_pins_and_outside_click_closes(
 
     summary.click()
     expect(bubble).to_be_visible()
-    spending_help = _help(editor_page, "#spending-summary", "Initial spending")
+    spending_help = help_tip(
+        scope=editor_page, section="#spending-summary", label="Initial spending"
+    )
     spending_help.locator("> summary").click()
     expect(bubble).to_be_hidden()
     expect(spending_help.locator(".help-tip-bubble")).to_be_visible()
@@ -169,9 +169,11 @@ def test_help_hover_stays_open_and_link_opens_in_new_page(editor_page: Page) -> 
         ),
     )
     open_section(page=editor_page, section="#editor-household")
-    help_tip = _help(editor_page, "#editor-household", "Residence state")
-    summary = help_tip.locator("> summary")
-    bubble = help_tip.locator(".help-tip-bubble")
+    tip = help_tip(
+        scope=editor_page, section="#editor-household", label="Residence state"
+    )
+    summary = tip.locator("> summary")
+    bubble = tip.locator(".help-tip-bubble")
     link = bubble.locator("a")
 
     summary.hover()
@@ -192,9 +194,11 @@ def test_help_tooltips_open_on_hover_and_close_on_leave(
     editor_page: Page,
 ) -> None:
     open_section(page=editor_page, section="#editor-household")
-    help_tip = _help(editor_page, "#editor-household", "Residence state")
-    summary = help_tip.locator("> summary")
-    bubble = help_tip.locator(".help-tip-bubble")
+    tip = help_tip(
+        scope=editor_page, section="#editor-household", label="Residence state"
+    )
+    summary = tip.locator("> summary")
+    bubble = tip.locator(".help-tip-bubble")
 
     summary.hover()
     expect(bubble).to_be_visible()
@@ -212,15 +216,17 @@ def test_help_tooltips_open_on_hover_and_close_on_leave(
 
 
 def test_spending_summary_tooltip_uses_same_pattern(editor_page: Page) -> None:
-    help_tip = _help(editor_page, "#spending-summary", "Initial spending")
-    summary = help_tip.locator("> summary")
-    bubble = help_tip.locator(".help-tip-bubble")
+    tip = help_tip(
+        scope=editor_page, section="#spending-summary", label="Initial spending"
+    )
+    summary = tip.locator("> summary")
+    bubble = tip.locator(".help-tip-bubble")
 
     expect(bubble).to_be_hidden()
     summary.click()
     expect(bubble).to_be_visible()
     editor_page.keyboard.press("Escape")
-    expect(help_tip).not_to_have_js_property("open", True)
+    expect(tip).not_to_have_js_property("open", True)
 
 
 def test_help_icons_are_centered_and_pico_summary_styles_are_reset(
@@ -228,10 +234,14 @@ def test_help_icons_are_centered_and_pico_summary_styles_are_reset(
 ) -> None:
     open_section(page=editor_page, section="#editor-household")
     summaries = [
-        _help(editor_page, "#editor-household", "Residence state")
+        help_tip(
+            scope=editor_page, section="#editor-household", label="Residence state"
+        )
         .locator("> summary")
         .first,
-        _help(editor_page, "#spending-summary", "Initial spending")
+        help_tip(
+            scope=editor_page, section="#spending-summary", label="Initial spending"
+        )
         .locator("> summary")
         .first,
     ]
@@ -283,11 +293,13 @@ def test_opening_help_does_not_shift_editor_or_results_layout(
         "el => ({sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight})"
     )
 
-    _help(editor_page, "#editor-household", "Residence state").locator(
-        "> summary"
-    ).click()
+    help_tip(
+        scope=editor_page, section="#editor-household", label="Residence state"
+    ).locator("> summary").click()
     expect(
-        _help(editor_page, "#editor-household", "Residence state")
+        help_tip(
+            scope=editor_page, section="#editor-household", label="Residence state"
+        )
     ).to_have_js_property("open", True)
     after_boxes = [labels.nth(i).bounding_box() for i in range(labels.count())]
     after_pane = pane.evaluate(
@@ -305,13 +317,13 @@ def test_opening_help_does_not_shift_editor_or_results_layout(
     before_results = results.evaluate(
         "el => ({sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight})"
     )
-    _help(editor_page, "#spending-summary", "Initial spending").locator(
-        "> summary"
-    ).click()
+    help_tip(
+        scope=editor_page, section="#spending-summary", label="Initial spending"
+    ).locator("> summary").click()
     expect(
-        _help(editor_page, "#spending-summary", "Initial spending").locator(
-            ".help-tip-bubble"
-        )
+        help_tip(
+            scope=editor_page, section="#spending-summary", label="Initial spending"
+        ).locator(".help-tip-bubble")
     ).to_be_visible()
     after_metric_boxes = [
         metric_labels.nth(i).bounding_box() for i in range(metric_labels.count())
@@ -328,17 +340,13 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
     jobs = editor_page.locator("#editor-jobs .rows[data-prefix='jobs']").first
     row = add_row(container=jobs, add_label="Add job")
 
-    annual_help = row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Annual income'])"
-    )
+    annual_help = help_tip(scope=row, label="Annual income")
     annual_bubble = annual_help.locator(".help-tip-bubble")
     annual_help.locator("> summary").click()
     expect(annual_bubble).to_be_visible()
     _assert_inside_viewport(editor_page, annual_bubble.bounding_box())
 
-    pension_help = row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Pension'])"
-    )
+    pension_help = help_tip(scope=row, label="Pension")
     pension_bubble = pension_help.locator(".help-tip-bubble")
     pension_help.locator("> summary").click()
     expect(annual_bubble).to_be_hidden()
@@ -354,9 +362,7 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
 
     labels = row.locator("label")
     before_boxes = [labels.nth(i).bounding_box() for i in range(labels.count())]
-    eligible_help = row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Social Security eligible'])"
-    )
+    eligible_help = help_tip(scope=row, label="Social Security eligible")
     eligible_button = eligible_help.locator("> summary")
     eligible_button.click()
     expect(eligible_help.locator(".help-tip-bubble")).to_be_visible()
@@ -366,9 +372,7 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
     eligible_button.click()
 
     row.locator("select[name$='.pension']").select_option("calstrs_2_at_62")
-    service_help = row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Service start'])"
-    )
+    service_help = help_tip(scope=row, label="Service start")
     service_button = service_help.locator("> summary")
     service_before = [labels.nth(i).bounding_box() for i in range(labels.count())]
     service_button.click()
@@ -391,9 +395,7 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
     service_after = [labels.nth(i).bounding_box() for i in range(labels.count())]
     assert service_after == service_before
 
-    claim_help = row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Claim'])"
-    )
+    claim_help = help_tip(scope=row, label="Claim")
     claim_help.locator("> summary").click()
     expect(service_bubble).to_be_hidden()
     expect(claim_help.locator(".help-tip-bubble")).to_be_visible()
@@ -410,9 +412,7 @@ def test_cloned_stream_row_tooltips(editor_page: Page) -> None:
         prefix="streams",
     )
     income_row = add_row(container=income_rows, add_label="Add income stream")
-    income_help = income_row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Monthly amount'])"
-    )
+    income_help = help_tip(scope=income_row, label="Monthly amount")
     income_bubble = income_help.locator(".help-tip-bubble")
     income_help.locator("> summary").click()
     expect(income_bubble).to_be_visible()
@@ -427,15 +427,13 @@ def test_cloned_stream_row_tooltips(editor_page: Page) -> None:
         prefix="essential",
     )
     spending_row = add_row(container=spending_rows, add_label="Add essential spending")
-    amount_help = spending_row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Monthly amount'])"
-    )
+    amount_help = help_tip(scope=spending_row, label="Monthly amount")
     amount_bubble = amount_help.locator(".help-tip-bubble")
     amount_help.locator("> summary").click()
     expect(amount_bubble).to_be_visible()
     _assert_inside_viewport(editor_page, amount_bubble.bounding_box())
-    nominal_help = spending_row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Nominal (not inflation-adjusted)'])"
+    nominal_help = help_tip(
+        scope=spending_row, label="Nominal (not inflation-adjusted)"
     )
     nominal_help.locator("> summary").click()
     expect(amount_bubble).to_be_hidden()
@@ -453,22 +451,24 @@ def test_checkbox_help_icons_clear_label_text_at_narrow_viewport(
     editor_page.set_viewport_size({"width": 380, "height": 700})
     open_section(page=editor_page, section="#editor-household")
     _assert_help_text_clear(
-        _help(editor_page, "#editor-household", "Include a partner")
+        help_tip(
+            scope=editor_page, section="#editor-household", label="Include a partner"
+        )
     )
 
     open_section(page=editor_page, section="#editor-simulation-details")
     _assert_help_text_clear(
-        _help(editor_page, "#editor-simulation-details", "Stagger run starts")
+        help_tip(
+            scope=editor_page,
+            section="#editor-simulation-details",
+            label="Stagger run starts",
+        )
     )
 
     open_section(page=editor_page, section="#editor-jobs")
     jobs = editor_page.locator("#editor-jobs .rows[data-prefix='jobs']").first
     row = add_row(container=jobs, add_label="Add job")
-    _assert_help_text_clear(
-        row.locator(
-            "details.help-tip:has(> summary[aria-label='Help for Social Security eligible'])"
-        )
-    )
+    _assert_help_text_clear(help_tip(scope=row, label="Social Security eligible"))
 
     open_section(page=editor_page, section="#editor-manual-income")
     income_rows = section_rows(
@@ -478,9 +478,22 @@ def test_checkbox_help_icons_clear_label_text_at_narrow_viewport(
     )
     income_row = add_row(container=income_rows, add_label="Add income stream")
     _assert_help_text_clear(
-        income_row.locator(
-            "details.help-tip:has(> summary[aria-label='Help for Nominal (not inflation-adjusted)'])"
-        )
+        help_tip(scope=income_row, label="Nominal (not inflation-adjusted)")
+    )
+
+
+def test_social_security_claim_age_help_clears_label_text_at_narrow_viewport(
+    editor_page: Page,
+) -> None:
+    editor_page.set_viewport_size({"width": 380, "height": 700})
+    open_section(page=editor_page, section="#editor-social-security")
+
+    _assert_help_text_clear(
+        help_tip(
+            scope=editor_page,
+            section="#editor-social-security",
+            label="Claim age (years)",
+        ).first
     )
 
 
@@ -489,12 +502,12 @@ def test_help_bubble_stays_inside_narrow_viewport_and_repositions(
 ) -> None:
     editor_page.set_viewport_size({"width": 700, "height": 600})
     open_section(page=editor_page, section="#editor-household")
-    summary = _help(editor_page, "#editor-household", "Residence state").locator(
-        "> summary"
-    )
-    bubble = _help(editor_page, "#editor-household", "Residence state").locator(
-        ".help-tip-bubble"
-    )
+    summary = help_tip(
+        scope=editor_page, section="#editor-household", label="Residence state"
+    ).locator("> summary")
+    bubble = help_tip(
+        scope=editor_page, section="#editor-household", label="Residence state"
+    ).locator(".help-tip-bubble")
     summary.click()
     expect(bubble).to_be_visible()
     box = bubble.bounding_box()

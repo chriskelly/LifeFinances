@@ -33,6 +33,8 @@
     {% if job %}<input type="hidden" name="jobs[{{ index }}].{{ forms.EXISTING_INDEX }}" value="{{ index }}">{% endif %}
     {% if is_custom_pension %}<input type="hidden" name="jobs[{{ index }}].{{ forms.PENSION_AGE_FACTOR_TABLE }}" value="{{ forms.encode_age_factor_table(job.pension.age_factor_table) }}">{% endif %}
     <label>Label <input type="text" data-summary-source name="jobs[{{ index }}].label" value="{{ (job.label or '') if job else '' }}"></label>
+    <div class="boundary-field">Start {{ boundary.boundary_control("jobs[" ~ index ~ "].start", boundaries.to_form(job.start) if job else {"kind": boundaries.KIND_NOW}, choices, allow_now=True) }}</div>
+    <div class="boundary-field">End {{ boundary.boundary_control("jobs[" ~ index ~ "].end", boundaries.to_form(job.end) if job else {"kind": boundaries.KIND_NONE}, choices, allow_max_age=True, allow_none=True, none_label="Plan horizon") }}</div>
     <div class="field-with-help">
       <label>Annual income <input type="text" inputmode="decimal" class="currency-input" name="jobs[{{ index }}].annual_income" value="{{ (job.annual_income if job else 0)|usd }}"></label>
       {{ field_help.help("Annual income", editor_help.JOB_ANNUAL_INCOME_HELP) }}
@@ -48,13 +50,6 @@
     <div class="field-with-help">
       <label class="checkbox-label"><input type="checkbox" name="jobs[{{ index }}].social_security_eligible" value="on"{% if (not job) or job.social_security_eligible %} checked{% endif %}> Social Security eligible</label>
       {{ field_help.help("Social Security eligible", editor_help.JOB_SS_ELIGIBLE_HELP) }}
-    </div>
-    <div class="boundary-field">Start {{ boundary.boundary_control("jobs[" ~ index ~ "].start", boundaries.to_form(job.start) if job else {"kind": boundaries.KIND_NOW}, choices, allow_now=True) }}</div>
-    <div class="boundary-field">End {{ boundary.boundary_control("jobs[" ~ index ~ "].end", boundaries.to_form(job.end) if job else {"kind": boundaries.KIND_NONE}, choices, allow_max_age=True, allow_none=True, none_label="Plan horizon") }}</div>
-    <div class="rows" data-prefix="sabbaticals">
-      {% if job %}{% for sab in job.sabbaticals %}{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[" ~ loop.index0 ~ "]", sab, choices) }}{% endfor %}{% endif %}
-      <template class="row-template">{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[0]", none, choices) }}</template>
-      <button type="button" data-add-row>Add sabbatical</button>
     </div>
     <div class="field-with-help">
       <label>{{ forms.PENSION_LABEL }}
@@ -98,6 +93,11 @@
         <label>Benefit real growth <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].pension_growth" value="{{ (job.pension.benefit_real_growth_rate if (job and job.pension) else 0)|percent }}"></label>
         {{ field_help.help("Benefit real growth", editor_help.PENSION_REAL_GROWTH_HELP) }}
       </div>
+    </div>
+    <div class="rows" data-prefix="sabbaticals">
+      {% if job %}{% for sab in job.sabbaticals %}{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[" ~ loop.index0 ~ "]", sab, choices) }}{% endfor %}{% endif %}
+      <template class="row-template">{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[0]", none, choices) }}</template>
+      <button type="button" data-add-row>Add sabbatical</button>
     </div>
   </div>
 </details>
