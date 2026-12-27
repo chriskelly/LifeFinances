@@ -1,4 +1,5 @@
 from decimal import Decimal
+from html import unescape
 
 from core.repository import PlanRepository
 from core.social_security import AnnualEarnings
@@ -131,6 +132,28 @@ def test_upload_oversized_statement_is_rejected_without_changing_earnings(
     after = repo.get_by_id(plan_id)
     assert after is not None
     assert after.household.person1.social_security.earnings_record == seeded_record
+
+
+def test_editor_social_security_help_tooltips_and_exemptions(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_SOCIAL_SECURITY}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    assert 'aria-label="Help for Claim age (years)"' in body
+    assert (
+        "Age you start Social Security benefits (62 to 70). Starting before "
+        "full retirement age (67) reduces the monthly benefit; delaying past 67 "
+        "increases it up to age 70." in body
+    )
+    assert 'aria-label="Help for Upload ss.gov statement XML"' in body
+    assert (
+        "Import your SSA Statement of Earnings XML to fill historical FICA "
+        "earnings. The statement is parsed locally and replaces the stored "
+        "earnings record for this person." in body
+    )
+    assert 'aria-label="Help for + months"' not in body
 
 
 def test_editor_social_security_get_renders_section(
