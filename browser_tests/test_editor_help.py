@@ -1,6 +1,6 @@
 from playwright.sync_api import Page, expect
 
-from browser_tests.support import add_row, open_section
+from browser_tests.support import add_row, open_section, section_rows
 
 
 def _help(page: Page, section: str, label: str):
@@ -304,6 +304,46 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
 
     editor_page.locator("#editor-jobs h2").click()
     expect(service_help.locator(".help-tip-bubble")).to_be_hidden()
+
+
+def test_cloned_stream_row_tooltips(editor_page: Page) -> None:
+    open_section(page=editor_page, section="#editor-manual-income")
+    income_rows = section_rows(
+        page=editor_page,
+        section="#editor-manual-income",
+        prefix="streams",
+    )
+    income_row = add_row(container=income_rows, add_label="Add income stream")
+    income_help = income_row.locator(
+        "details.help-tip:has(> summary[aria-label='Help for Monthly amount'])"
+    )
+    income_bubble = income_help.locator(".help-tip-bubble")
+    income_help.locator("> summary").click()
+    expect(income_bubble).to_be_visible()
+    income_help.locator("> summary").click()
+    expect(income_bubble).to_be_hidden()
+
+    open_section(page=editor_page, section="#editor-spending")
+    spending_rows = section_rows(
+        page=editor_page,
+        section="#editor-spending",
+        prefix="essential",
+    )
+    spending_row = add_row(container=spending_rows, add_label="Add essential spending")
+    amount_help = spending_row.locator(
+        "details.help-tip:has(> summary[aria-label='Help for Monthly amount'])"
+    )
+    amount_bubble = amount_help.locator(".help-tip-bubble")
+    amount_help.locator("> summary").click()
+    expect(amount_bubble).to_be_visible()
+    nominal_help = spending_row.locator(
+        "details.help-tip:has(> summary[aria-label='Help for Nominal'])"
+    )
+    nominal_help.locator("> summary").click()
+    expect(amount_bubble).to_be_hidden()
+    expect(nominal_help.locator(".help-tip-bubble")).to_be_visible()
+    editor_page.locator("#editor-spending h2").click()
+    expect(nominal_help.locator(".help-tip-bubble")).to_be_hidden()
 
 
 def test_help_bubble_stays_inside_narrow_viewport_and_repositions(

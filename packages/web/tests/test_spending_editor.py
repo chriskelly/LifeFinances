@@ -82,6 +82,25 @@ def test_editor_spending_renders_collapsible_stream_rows(
     )
 
 
+def test_editor_spending_help_tooltips_and_exemptions(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_SPENDING}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    for label in ("Monthly amount", "Nominal", "Annual growth", "Legacy target"):
+        assert f'aria-label="Help for {label}"' in body
+    assert (
+        "How much to target leaving at the end of the plan, in today's "
+        "dollars. It is reserved after essential and discretionary spending "
+        "and uses its own legacy risk tolerance." in body
+    )
+    assert '<p class="field-help">' not in body
+    for exempt in ("Label", "Start", "End"):
+        assert f'aria-label="Help for {exempt}"' not in body
+
+
 def test_patch_spending_keeps_categories_separate(
     client: TestClient, repo: PlanRepository, plan_id: int
 ) -> None:

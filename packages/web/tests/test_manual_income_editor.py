@@ -1,4 +1,5 @@
 from decimal import Decimal
+from html import unescape
 
 from core.repository import PlanRepository
 from core.streams import CalendarMonthBoundary, TimedStream
@@ -47,6 +48,33 @@ def test_editor_manual_income_renders_collapsible_stream_rows(
         empty_label="Untitled income stream",
         summary_label="Untitled income stream",
     )
+
+
+def test_editor_manual_income_help_tooltips_and_exemptions(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_MANUAL_INCOME}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    for label in ("Monthly amount", "Nominal", "Annual growth"):
+        assert f'aria-label="Help for {label}"' in body
+    assert (
+        "Monthly amount across the selected date window. Enter in today's "
+        "dollars unless Nominal is checked." in body
+    )
+    assert (
+        "Check to enter a fixed future (nominal) dollar amount that does not "
+        "grow with inflation. Leave unchecked to enter today's dollars; the "
+        "growth rate is real when unchecked and nominal when checked." in body
+    )
+    assert (
+        "Expected annual growth of this amount. It is a real "
+        "(above-inflation) rate unless Nominal is checked, in which case it "
+        "is a nominal rate." in body
+    )
+    for exempt in ("Label", "Start", "End"):
+        assert f'aria-label="Help for {exempt}"' not in body
 
 
 def test_patch_manual_income_adds_stream(
