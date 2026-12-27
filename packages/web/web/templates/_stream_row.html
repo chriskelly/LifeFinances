@@ -1,4 +1,5 @@
 {% import "_boundary.html" as boundary %}
+{% import "_field_help.html" as field_help %}
 
 {% macro stream_row(prefix, index, stream, choices, empty_label) %}
 <details class="row stream-row" data-empty-label="{{ empty_label }}">
@@ -11,9 +12,18 @@
     <input type="hidden" name="{{ prefix }}[{{ index }}].{{ forms.EXISTING_INDEX }}" value="{{ index }}">
     {% endif %}
     <label>Label <input type="text" data-summary-source name="{{ prefix }}[{{ index }}].{{ forms.STREAM_LABEL }}" value="{{ (stream.label or '') if stream else '' }}"></label>
-    <label>Monthly amount <input type="text" inputmode="decimal" class="currency-input" name="{{ prefix }}[{{ index }}].{{ forms.STREAM_MONTHLY_AMOUNT }}" value="{{ (stream.monthly_amount if stream else 0)|usd }}"></label>
-    <label class="checkbox-label"><input type="checkbox" name="{{ prefix }}[{{ index }}].{{ forms.STREAM_IS_NOMINAL }}" value="on"{% if stream and stream.is_nominal %} checked{% endif %}> Nominal (not inflation-adjusted)</label>
-    <label>Annual growth <input type="text" inputmode="decimal" class="percent-input" name="{{ prefix }}[{{ index }}].{{ forms.STREAM_ANNUAL_GROWTH_RATE }}" value="{{ (stream.annual_growth_rate if stream else 0)|percent }}"></label>
+    <div class="field-with-help">
+      <label>Monthly amount <input type="text" inputmode="decimal" class="currency-input" name="{{ prefix }}[{{ index }}].{{ forms.STREAM_MONTHLY_AMOUNT }}" value="{{ (stream.monthly_amount if stream else 0)|usd }}"></label>
+      {{ field_help.help("Monthly amount", editor_help.STREAM_MONTHLY_AMOUNT_HELP) }}
+    </div>
+    <div class="field-with-help">
+      <label class="checkbox-label"><input type="checkbox" name="{{ prefix }}[{{ index }}].{{ forms.STREAM_IS_NOMINAL }}" value="on"{% if stream and stream.is_nominal %} checked{% endif %}> Nominal (not inflation-adjusted)</label>
+      {{ field_help.help("Nominal (not inflation-adjusted)", editor_help.STREAM_NOMINAL_HELP) }}
+    </div>
+    <div class="field-with-help">
+      <label>Annual growth <input type="text" inputmode="decimal" class="percent-input" name="{{ prefix }}[{{ index }}].{{ forms.STREAM_ANNUAL_GROWTH_RATE }}" value="{{ (stream.annual_growth_rate if stream else 0)|percent }}"></label>
+      {{ field_help.help("Annual growth", editor_help.STREAM_ANNUAL_GROWTH_HELP) }}
+    </div>
     <div class="boundary-field">Start {{ boundary.boundary_control(prefix ~ "[" ~ index ~ "]." ~ forms.STREAM_START, boundaries.to_form(stream.start) if stream else {"kind": boundaries.KIND_NOW}, choices, allow_now=True) }}</div>
     <div class="boundary-field">End {{ boundary.boundary_control(prefix ~ "[" ~ index ~ "]." ~ forms.STREAM_END, boundaries.to_form(stream.end) if stream else {"kind": boundaries.KIND_NONE}, choices, allow_now=True, allow_none=True, allow_max_age=True, none_label="Plan horizon") }}</div>
   </div>

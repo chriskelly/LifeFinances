@@ -1,0 +1,12 @@
+{% macro help(field_label, copy=None) -%}
+<details class="help-tip" data-help-tip>
+  <summary class="help-tip-toggle" aria-label="Help for {{ field_label }}">?</summary>
+  <div class="help-tip-bubble">
+    {%- if copy is not none -%}{{ copy }}{%- elif caller is defined -%}{{ caller() }}{%- endif -%}
+  </div>
+</details>
+{%- endmacro %}
+
+{% macro link(url, text=None, title=None) -%}
+<a href="{{ url }}" target="_blank" rel="noopener"{% if title %} title="{{ title }}"{% endif %}>{{ text or url }}</a>
+{%- endmacro %}

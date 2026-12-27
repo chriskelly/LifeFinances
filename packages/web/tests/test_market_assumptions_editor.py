@@ -21,7 +21,7 @@ from web.sections import MARKET_ASSUMPTIONS_TITLE
 from simulation import assumptions as simulation_assumptions
 from web import forms
 
-from .section_helpers import assert_section_open
+from .section_helpers import assert_section_open, details_block
 
 
 def _market_form_data(
@@ -259,6 +259,72 @@ def test_patch_preserves_unrelated_sampling(
     assert saved.planning_returns.preset == "historical"
 
 
+def test_editor_market_assumptions_help_tooltips(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_MARKET_ASSUMPTIONS}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    expected = {
+        "Inflation": (
+            "How annual inflation is projected. Suggested uses the latest "
+            "10-year breakeven inflation rate (T10YIE); Manual uses the annual "
+            "rate you enter."
+        ),
+        "Manual annual inflation rate": (
+            "Annual inflation rate used when Inflation is set to Manual, entered "
+            "as a percent (for example 2.5%). Applied as one fixed rate for the "
+            "whole projection."
+        ),
+        "Planning returns": (
+            "How expected stock and bond returns are set for the whole "
+            "projection. Presets use current market data or historical averages; "
+            "Custom and Fixed let you enter returns directly."
+        ),
+        "Fixed equity premium": (
+            "Extra annual return stocks are assumed to earn over the 20-year "
+            "TIPS yield. Bonds use the 20-year TIPS yield."
+        ),
+        "Custom stocks base": (
+            "Starting stock-return estimate before the stocks delta: regression "
+            "prediction, conservative estimate (average of the four lowest "
+            "estimates), 1/CAPE, or historical average."
+        ),
+        "Custom stocks delta": (
+            "Percentage points added to the selected stocks base return. "
+            "Positive values raise expected stock returns; negative values lower "
+            "them."
+        ),
+        "Custom bonds base": (
+            "Starting bond-return estimate before the bonds delta: the 20-year "
+            "TIPS yield or the historical average bond return."
+        ),
+        "Custom bonds delta": (
+            "Percentage points added to the selected bonds base return. Positive "
+            "values raise expected bond returns; negative values lower them."
+        ),
+        "Expected annual return (stocks)": (
+            "Fixed expected annual stock return used when Planning returns is set "
+            "to Fixed. It drives the stock allocation and the expected-run "
+            "baseline."
+        ),
+        "Expected annual return (bonds)": (
+            "Fixed expected annual bond return used when Planning returns is set "
+            "to Fixed. It also serves as the risk-free rate for discounting and "
+            "the Merton spending tilt."
+        ),
+        "Stock volatility scale": (
+            "Scales historical stock volatility. Values above 100% widen the "
+            "range of outcomes and reduce the optimal stock allocation; values "
+            "below 100% narrow it."
+        ),
+    }
+    for label, copy in expected.items():
+        assert f'aria-label="Help for {label}"' in body
+        assert copy in body
+
+
 def test_editor_market_assumptions_get_renders_title_and_all_presets(
     client: TestClient, plan_id: int
 ) -> None:
@@ -317,7 +383,6 @@ def test_editor_market_assumptions_get_includes_conditional_hooks_and_defaults(
     assert "selected" in bonds_select
     assert 'id="resolved-assumptions-summary"' in body
     assert '<details class="editor-subsection">' in body
-    subsection_start = body.index('<details class="editor-subsection">')
-    subsection = body[subsection_start : body.index("</details>", subsection_start)]
+    subsection = details_block(body, '<details class="editor-subsection">')
     assert "<summary>Customize</summary>" in subsection
     assert f'name="{forms.STOCK_VOLATILITY_SCALE}"' in subsection

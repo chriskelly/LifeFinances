@@ -1,3 +1,4 @@
+{% import "_field_help.html" as field_help %}
 {% import "_boundary.html" as boundary %}
 {% set people = forms.people_choices(plan) %}
 
@@ -10,9 +11,12 @@
     <button type="button" data-remove-row>Remove sabbatical</button>
     <div class="boundary-field">Start {{ boundary.boundary_control(prefix ~ ".start", boundaries.to_form(sab.start) if sab else {"kind": boundaries.KIND_CALENDAR}, choices) }}</div>
     <div class="boundary-field">End {{ boundary.boundary_control(prefix ~ ".end", boundaries.to_form(sab.end) if sab else {"kind": boundaries.KIND_CALENDAR}, choices) }}</div>
-    <label>Remaining fraction
-      <input type="text" inputmode="decimal" class="percent-input" name="{{ prefix }}.remaining_fraction" value="{{ (sab.remaining_fraction if sab else 0)|percent }}">
-    </label>
+    <div class="field-with-help">
+      <label>Remaining fraction
+        <input type="text" inputmode="decimal" class="percent-input" name="{{ prefix }}.remaining_fraction" value="{{ (sab.remaining_fraction if sab else 0)|percent }}">
+      </label>
+      {{ field_help.help("Remaining fraction", editor_help.SABBATICAL_REMAINING_FRACTION_HELP) }}
+    </div>
   </div>
 </details>
 {% endmacro %}
@@ -29,39 +33,67 @@
     {% if job %}<input type="hidden" name="jobs[{{ index }}].{{ forms.EXISTING_INDEX }}" value="{{ index }}">{% endif %}
     {% if is_custom_pension %}<input type="hidden" name="jobs[{{ index }}].{{ forms.PENSION_AGE_FACTOR_TABLE }}" value="{{ forms.encode_age_factor_table(job.pension.age_factor_table) }}">{% endif %}
     <label>Label <input type="text" data-summary-source name="jobs[{{ index }}].label" value="{{ (job.label or '') if job else '' }}"></label>
-    <label>Annual income <input type="text" inputmode="decimal" class="currency-input" name="jobs[{{ index }}].annual_income" value="{{ (job.annual_income if job else 0)|usd }}"></label>
-    <label>Annual raise (above inflation) <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].annual_raise" value="{{ (job.annual_raise if job else 0)|percent }}"></label>
-    <label class="checkbox-label"><input type="checkbox" name="jobs[{{ index }}].social_security_eligible" value="on"{% if (not job) or job.social_security_eligible %} checked{% endif %}> Social Security eligible</label>
     <div class="boundary-field">Start {{ boundary.boundary_control("jobs[" ~ index ~ "].start", boundaries.to_form(job.start) if job else {"kind": boundaries.KIND_NOW}, choices, allow_now=True) }}</div>
     <div class="boundary-field">End {{ boundary.boundary_control("jobs[" ~ index ~ "].end", boundaries.to_form(job.end) if job else {"kind": boundaries.KIND_NONE}, choices, allow_max_age=True, allow_none=True, none_label="Plan horizon") }}</div>
+    <div class="field-with-help">
+      <label>Annual income <input type="text" inputmode="decimal" class="currency-input" name="jobs[{{ index }}].annual_income" value="{{ (job.annual_income if job else 0)|usd }}"></label>
+      {{ field_help.help("Annual income", editor_help.JOB_ANNUAL_INCOME_HELP) }}
+    </div>
+    <div class="field-with-help">
+      <label>Annual raise (above inflation) <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].annual_raise" value="{{ (job.annual_raise if job else 0)|percent }}"></label>
+      {{ field_help.help("Annual raise (above inflation)", editor_help.JOB_ANNUAL_RAISE_HELP) }}
+    </div>
+    <div class="field-with-help">
+      <label class="checkbox-label"><input type="checkbox" name="jobs[{{ index }}].social_security_eligible" value="on"{% if (not job) or job.social_security_eligible %} checked{% endif %}> Social Security eligible</label>
+      {{ field_help.help("Social Security eligible", editor_help.JOB_SS_ELIGIBLE_HELP) }}
+    </div>
+    <div class="field-with-help">
+      <label>{{ forms.PENSION_LABEL }}
+        <select
+          name="jobs[{{ index }}].pension"
+          data-pension-select
+          data-previous-value="{{ pension_value }}"
+          data-pension-none="{{ forms.PENSION_NONE }}"
+          data-pension-calstrs="{{ forms.PENSION_CALSTRS_2_AT_62 }}"
+          data-pension-is-custom="{{ 'true' if is_custom_pension else 'false' }}"
+        >
+          <option value="{{ forms.PENSION_NONE }}"{% if pension_value == forms.PENSION_NONE %} selected{% endif %}>{{ forms.PENSION_NONE_LABEL }}</option>
+          <option value="{{ forms.PENSION_CALSTRS_2_AT_62 }}"{% if pension_value == forms.PENSION_CALSTRS_2_AT_62 %} selected{% endif %}>{{ forms.PENSION_CALSTRS_2_AT_62_LABEL }}</option>
+          {% if is_custom_pension %}
+          <option value="{{ forms.PENSION_CUSTOM }}" selected>{{ forms.PENSION_CUSTOM_LABEL }}</option>
+          {% endif %}
+        </select>
+      </label>
+      {% call field_help.help(forms.PENSION_LABEL) %}
+      <p>{{ editor_help.PENSION_SELECT_HELP }} {{ field_help.link(forms.PENSION_REQUEST_ISSUE_URL, forms.PENSION_REQUEST_LINK_TEXT, title=forms.PENSION_REQUEST_LINK_TITLE) }}</p>
+      {% endcall %}
+    </div>
+    <div class="pension-fields">
+      <div class="field-with-help">
+        <div class="boundary-field">Service start {{ boundary.boundary_control("jobs[" ~ index ~ "].pension_service_start", boundaries.to_form(job.pension.service_start) if (job and job.pension) else {"kind": boundaries.KIND_CALENDAR}, choices) }}</div>
+        {{ field_help.help("Service start", editor_help.PENSION_SERVICE_START_HELP) }}
+      </div>
+      <div class="field-with-help">
+        <div class="boundary-field">Claim {{ boundary.boundary_control("jobs[" ~ index ~ "].pension_claim", boundaries.to_form(job.pension.claim) if (job and job.pension) else {"kind": boundaries.KIND_PERSON_AGE}, choices, allow_max_age=True) }}</div>
+        {{ field_help.help("Claim", editor_help.PENSION_CLAIM_HELP) }}
+      </div>
+      <div class="field-with-help">
+        <label>Averaging months <input type="number" name="jobs[{{ index }}].pension_averaging_months" value="{{ job.pension.final_comp_averaging_months if (job and job.pension) else forms.PENSION_AVERAGING_MONTHS_DEFAULT }}"></label>
+        {{ field_help.help("Averaging months", editor_help.PENSION_AVERAGING_MONTHS_HELP) }}
+      </div>
+      <div class="field-with-help">
+        <label>Trust factor <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].pension_trust_factor" value="{{ (job.pension.trust_factor if (job and job.pension) else 1)|percent }}"></label>
+        {{ field_help.help("Trust factor", editor_help.PENSION_TRUST_FACTOR_HELP) }}
+      </div>
+      <div class="field-with-help">
+        <label>Benefit real growth <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].pension_growth" value="{{ (job.pension.benefit_real_growth_rate if (job and job.pension) else 0)|percent }}"></label>
+        {{ field_help.help("Benefit real growth", editor_help.PENSION_REAL_GROWTH_HELP) }}
+      </div>
+    </div>
     <div class="rows" data-prefix="sabbaticals">
       {% if job %}{% for sab in job.sabbaticals %}{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[" ~ loop.index0 ~ "]", sab, choices) }}{% endfor %}{% endif %}
       <template class="row-template">{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[0]", none, choices) }}</template>
       <button type="button" data-add-row>Add sabbatical</button>
-    </div>
-    <label>{{ forms.PENSION_LABEL }}
-      <select
-        name="jobs[{{ index }}].pension"
-        data-pension-select
-        data-previous-value="{{ pension_value }}"
-        data-pension-none="{{ forms.PENSION_NONE }}"
-        data-pension-calstrs="{{ forms.PENSION_CALSTRS_2_AT_62 }}"
-        data-pension-is-custom="{{ 'true' if is_custom_pension else 'false' }}"
-      >
-        <option value="{{ forms.PENSION_NONE }}"{% if pension_value == forms.PENSION_NONE %} selected{% endif %}>{{ forms.PENSION_NONE_LABEL }}</option>
-        <option value="{{ forms.PENSION_CALSTRS_2_AT_62 }}"{% if pension_value == forms.PENSION_CALSTRS_2_AT_62 %} selected{% endif %}>{{ forms.PENSION_CALSTRS_2_AT_62_LABEL }}</option>
-        {% if is_custom_pension %}
-        <option value="{{ forms.PENSION_CUSTOM }}" selected>{{ forms.PENSION_CUSTOM_LABEL }}</option>
-        {% endif %}
-      </select>
-    </label>
-    <a href="{{ forms.PENSION_REQUEST_ISSUE_URL }}" target="_blank" rel="noopener" title="{{ forms.PENSION_REQUEST_LINK_TITLE }}">{{ forms.PENSION_REQUEST_LINK_TEXT }}</a>
-    <div class="pension-fields">
-      <div class="boundary-field">Service start {{ boundary.boundary_control("jobs[" ~ index ~ "].pension_service_start", boundaries.to_form(job.pension.service_start) if (job and job.pension) else {"kind": boundaries.KIND_CALENDAR}, choices) }}</div>
-      <div class="boundary-field">Claim {{ boundary.boundary_control("jobs[" ~ index ~ "].pension_claim", boundaries.to_form(job.pension.claim) if (job and job.pension) else {"kind": boundaries.KIND_PERSON_AGE}, choices, allow_max_age=True) }}</div>
-      <label>Averaging months <input type="number" name="jobs[{{ index }}].pension_averaging_months" value="{{ job.pension.final_comp_averaging_months if (job and job.pension) else forms.PENSION_AVERAGING_MONTHS_DEFAULT }}"></label>
-      <label>Trust factor <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].pension_trust_factor" value="{{ (job.pension.trust_factor if (job and job.pension) else 1)|percent }}"></label>
-      <label>Benefit real growth <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].pension_growth" value="{{ (job.pension.benefit_real_growth_rate if (job and job.pension) else 0)|percent }}"></label>
     </div>
   </div>
 </details>

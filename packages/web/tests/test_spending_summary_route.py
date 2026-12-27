@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from datetime import datetime
 from decimal import Decimal
+from html import unescape
 
 import numpy as np
 import pytest
@@ -96,9 +97,32 @@ def test_results_renders_levels_and_odds_columns(
         spending_summary.BAD_MONTH_LABEL,
     ):
         assert label in response.text
-    assert "metric-help-bubble" in response.text
-    assert 'role="tooltip"' in response.text
-    assert 'tabindex="0"' in response.text
+    assert "help-tip-bubble" in response.text
+    assert "data-help-tip" in response.text
+    assert 'class="metric-label"' in response.text
+    assert 'aria-label="Help for Initial spending"' in response.text
+    assert 'role="tooltip"' not in response.text
+    assert 'tabindex="0"' not in response.text
+
+
+def test_results_uses_updated_lowest_percentile_tooltip_copy(
+    client: TestClient, repo: PlanRepository, plan_id: int, monkeypatch
+) -> None:
+    _seed_threshold(repo, plan_id, Decimal("1000"))
+    _install_result(monkeypatch, _summary_result())
+
+    response = client.get(f"{RESULTS}?plan={plan_id}")
+
+    assert response.status_code == 200
+    body = unescape(response.text)
+    assert (
+        "The worst complete 12-month average of each run's configured lowest "
+        "percentile. Partial windows at the start of the horizon are ignored."
+    ) in body
+    assert (
+        "The configured lowest percentile of each run's worst complete "
+        "12-month average." not in body
+    )
 
 
 def test_results_without_threshold_shows_prompt_and_no_odds(

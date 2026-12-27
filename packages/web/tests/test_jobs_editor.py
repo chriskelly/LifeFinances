@@ -1,4 +1,6 @@
+import re
 from decimal import Decimal
+from html import unescape
 
 from core.job import AgeFactor, FormulaPension, Job, SabbaticalWindow
 from core.repository import PlanRepository
@@ -21,12 +23,14 @@ from web.sections import JOBS_TITLE
 from web import forms
 
 from .row_helpers import (
+    Node,
     assert_row_collapsed,
     assert_row_templates,
     assert_sabbatical_rows_nested_in_job,
     input_attrs,
     rendered_rows,
     row_summary_labels,
+    template_rows,
 )
 
 
@@ -235,6 +239,75 @@ def test_patch_jobs_rejects_pension_without_a_job_end(
     after = repo.get_by_id(plan_id)
     assert after is not None
     assert after.household.person1.jobs == []
+
+
+def test_editor_jobs_help_tooltips_and_pension_link(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_JOBS}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    expected_copy = (
+        "Gross annual pay in today's dollars before taxes. It grows by the "
+        "annual raise while the job is active.",
+        "Expected annual raise above inflation while this job is active. Enter "
+        "0% for flat real pay.",
+        "Whether this job's earnings count toward Social Security benefits and "
+        "the Social Security wage base. Uncheck for work not covered by Social "
+        "Security.",
+        "Optional pension formula for this job. CalSTRS 2% at 62 uses "
+        "California's statutory age factors; other pension types are not editable "
+        "yet.",
+        "Share of the job's pay that continues during the sabbatical (100% = "
+        "fully paid leave, 0% = unpaid leave). It also reduces pension service "
+        "credit by the unpaid share.",
+        "Date pension service credit begins. Credit runs from this date to the "
+        "job's end, minus unpaid sabbatical time.",
+        "Age or date when the pension benefit starts. The age at claim selects "
+        "the age factor for defined-benefit formulas.",
+        "Number of months of final salary averaged to set final compensation for "
+        "the pension formula. CalSTRS uses 36 months.",
+        "How much you trust the pension (100% = full calculated benefit). Scales "
+        "your benefit by this amount. Lower it to stress-test pension funding "
+        "risk.",
+        "Annual increase above inflation in the pension benefit after payments "
+        "start. Enter 0% for a benefit that only increases by inflation.",
+    )
+    for label in (
+        "Annual income",
+        "Annual raise (above inflation)",
+        "Social Security eligible",
+        "Remaining fraction",
+        forms.PENSION_LABEL,
+        "Service start",
+        "Claim",
+        "Averaging months",
+        "Trust factor",
+        "Benefit real growth",
+    ):
+        assert f'aria-label="Help for {label}"' in body
+    for copy in expected_copy:
+        assert copy in body
+
+    link_token = f'href="{forms.PENSION_REQUEST_ISSUE_URL}"'
+    assert link_token in body
+    assert body.count(f'aria-label="Help for {forms.PENSION_LABEL}"') == body.count(
+        link_token
+    )
+    for match in re.finditer(re.escape(link_token), body):
+        tip_start = body.rindex('<details class="help-tip"', 0, match.start())
+        bubble_start = body.index('<div class="help-tip-bubble">', tip_start)
+        details_end = body.index("</details>", tip_start)
+        assert tip_start < bubble_start < match.start() < details_end
+        link = body[match.start() : details_end]
+        assert forms.PENSION_REQUEST_LINK_TEXT in link
+        assert forms.PENSION_REQUEST_LINK_TITLE in link
+        assert 'target="_blank"' in link
+        assert 'rel="noopener"' in link
+
+    for exempt in ("Label", "Start", "End"):
+        assert f'aria-label="Help for {exempt}"' not in body
 
 
 def test_editor_jobs_pension_dropdown_defaults_to_none(
@@ -803,3 +876,104 @@ def test_editor_jobs_start_omits_plan_start_option(
     assert "Plan start" not in response.text
     assert "Plan horizon" in response.text
     assert 'value="now"' in response.text
+
+
+def _job_row_fields(row: Node) -> Node:
+    return next(
+        child
+        for child in row.children
+        if child.tag == "div" and "row-fields" in child.classes()
+    )
+
+
+def _job_control_names(row: Node) -> list[str]:
+    row_fields = _job_row_fields(row)
+    names: list[str] = []
+
+    def collect(node: Node) -> None:
+        for child in node.children:
+            if child.tag == "template":
+                continue
+            if child.tag in {"input", "select"} and child.attrs.get("type") != "hidden":
+                name = child.attrs.get("name")
+                if name:
+                    names.append(name)
+            collect(child)
+
+    collect(row_fields)
+    return names
+
+
+def _job_field_block_markers(row: Node) -> list[str]:
+    row_fields = _job_row_fields(row)
+    markers: list[str] = []
+    for child in row_fields.children:
+        if child.tag != "div":
+            continue
+        if "pension-fields" in child.classes():
+            markers.append("pension-fields")
+        elif child.attrs.get("data-prefix") == "sabbaticals":
+            markers.append("sabbaticals")
+    return markers
+
+
+def test_editor_jobs_orders_label_start_end_annual_pension_then_sabbaticals(
+    client: TestClient, repo: PlanRepository, plan_id: int
+) -> None:
+    seeded = repo.get_by_id(plan_id)
+    assert seeded is not None
+    seeded.household.person1.jobs = [
+        Job(
+            label="Engineer",
+            annual_income=Decimal("150000"),
+            start=CalendarMonthBoundary(year=2020, month=1),
+            sabbaticals=[
+                SabbaticalWindow(
+                    start=CalendarMonthBoundary(year=2027, month=1),
+                    end=CalendarMonthBoundary(year=2027, month=7),
+                    remaining_fraction=Decimal("0.5"),
+                )
+            ],
+        )
+    ]
+    repo.save(plan_id, seeded)
+
+    response = client.get(f"{EDITOR_JOBS}?plan={plan_id}")
+
+    assert response.status_code == 200
+    existing_rows = rendered_rows(response.text, "job-row")
+    assert len(existing_rows) == 1
+    job_templates = template_rows(response.text, prefix="jobs", row_class="job-row")
+    assert job_templates
+    expected_job_order = [
+        "jobs[0].label",
+        "jobs[0].start_kind",
+        "jobs[0].end_kind",
+        "jobs[0].annual_income",
+        "jobs[0].annual_raise",
+        "jobs[0].social_security_eligible",
+        "jobs[0].pension",
+        "jobs[0].pension_service_start_kind",
+        "jobs[0].pension_claim_kind",
+        "jobs[0].pension_averaging_months",
+        "jobs[0].pension_trust_factor",
+        "jobs[0].pension_growth",
+    ]
+    sabbatical_order = [
+        "jobs[0].sabbaticals[0].start_kind",
+        "jobs[0].sabbaticals[0].end_kind",
+        "jobs[0].sabbaticals[0].remaining_fraction",
+    ]
+    existing_names: list[str] = []
+    for row in [*existing_rows, *job_templates]:
+        names = _job_control_names(row)
+        order_indices = [names.index(name) for name in expected_job_order]
+        assert order_indices == sorted(order_indices)
+        assert names[0] == "jobs[0].label"
+        assert _job_field_block_markers(row) == ["pension-fields", "sabbaticals"]
+        if row is existing_rows[0]:
+            existing_names = names
+
+    expected_existing_order = [*expected_job_order, *sabbatical_order]
+    existing_indices = [existing_names.index(name) for name in expected_existing_order]
+    assert existing_indices == sorted(existing_indices)

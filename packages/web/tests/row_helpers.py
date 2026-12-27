@@ -145,6 +145,25 @@ def input_attrs(body: str, name: str) -> dict[str, str]:
     raise AssertionError(f"missing input {name}")
 
 
+def template_rows(body: str, *, prefix: str, row_class: str) -> list[Node]:
+    root = parse_fragment(body, skip_templates=False)
+    rows: list[Node] = []
+    for container in _rows_containers(root, prefix):
+        for template in _row_template_elements(container):
+            row = _template_row(template)
+            if row_class in row.classes():
+                rows.append(row)
+    return rows
+
+
+def _row_template_elements(container: Node) -> list[Node]:
+    return [
+        child
+        for child in container.children
+        if child.tag == "template" and "row-template" in child.classes()
+    ]
+
+
 def assert_row_templates(
     body: str,
     *,
@@ -158,11 +177,7 @@ def assert_row_templates(
     assert containers, f"missing rows container for {prefix}"
 
     for container in containers:
-        templates = [
-            child
-            for child in container.children
-            if child.tag == "template" and "row-template" in child.classes()
-        ]
+        templates = _row_template_elements(container)
         assert len(templates) == 1, f"{prefix} should have exactly one row template"
 
         row = _template_row(templates[0])

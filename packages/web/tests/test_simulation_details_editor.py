@@ -195,6 +195,44 @@ def test_patch_preserves_unrelated_risk(
     assert saved.sampling.block_size_months == block_size
 
 
+def test_editor_simulation_details_help_tooltips(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_SIMULATION_DETAILS}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    expected = {
+        "Block size (months)": (
+            "Length in months of each historical-return block sampled for a run "
+            "(default 60). Larger blocks preserve longer market stretches; "
+            "smaller blocks mix history more finely."
+        ),
+        "Number of runs": (
+            "Number of Monte Carlo simulation runs. More runs make percentiles "
+            "and odds steadier but run slower; fewer runs are faster and noisier."
+        ),
+        "Stagger run starts": (
+            "Offsets each run's block phase so runs sample different parts of the "
+            "historical blocks. Uncheck to align every run to the start of its "
+            "blocks."
+        ),
+        "Sampling seed": (
+            "Random seed for the simulation. The same seed and inputs reproduce "
+            "the same results; change it to test sensitivity to sampling."
+        ),
+        "Output percentiles": (
+            "Comma-separated percentiles (0–100) reported in charts and results, "
+            "for example 5, 50, 95. Wealth composition Low, Middle, and High use "
+            "the first, middle, and last configured percentiles."
+        ),
+    }
+    for label, copy in expected.items():
+        assert f'aria-label="Help for {label}"' in body
+        assert copy in body
+    assert f"<p>{forms.PERCENTILES_WEALTH_MAPPING_HELP}</p>" not in body
+
+
 def test_editor_simulation_details_get_is_collapsed_by_default(
     client: TestClient, plan_id: int
 ) -> None:

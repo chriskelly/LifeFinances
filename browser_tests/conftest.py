@@ -126,9 +126,9 @@ def live_app(tmp_path: Path, db_path: Path, repo: PlanRepository) -> Iterator[Li
 @pytest.fixture
 def page(browser: Browser) -> Iterator[Page]:
     context = browser.new_context()
-    # Neither CDN affects editor JS behavior; blocking them keeps runs offline.
+    # Plotly is the only CDN nothing in editor assertions needs; Pico CSS must
+    # load because its details/summary rules affect editor layout.
     context.route("https://cdn.plot.ly/**", lambda route: route.abort())
-    context.route("https://cdn.jsdelivr.net/**", lambda route: route.abort())
     page = context.new_page()
     yield page
     context.close()
