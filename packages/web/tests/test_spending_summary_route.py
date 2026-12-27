@@ -92,9 +92,12 @@ def test_results_renders_levels_and_odds_columns(
         spending_summary.BAD_MONTH_LABEL,
     ):
         assert label in response.text
-    assert "metric-help-bubble" in response.text
-    assert 'role="tooltip"' in response.text
-    assert 'tabindex="0"' in response.text
+    assert "help-tip-bubble" in response.text
+    assert "data-help-tip" in response.text
+    assert 'class="metric-label"' in response.text
+    assert 'aria-label="Help for Initial spending"' in response.text
+    assert 'role="tooltip"' not in response.text
+    assert 'tabindex="0"' not in response.text
 
 
 def test_results_without_threshold_shows_prompt_and_no_odds(

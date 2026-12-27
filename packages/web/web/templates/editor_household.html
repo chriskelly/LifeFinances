@@ -1,3 +1,4 @@
+{% import "_field_help.html" as field_help %}
 <details class="editor-section" id="editor-household">
   <summary class="editor-section-summary"><h2>{{ sections.HOUSEHOLD_TITLE }}</h2></summary>
   <form
@@ -81,16 +82,20 @@
           {% endfor %}
         </select>
       </label>
-      <label>
-        Residence state
-        <select name="{{ forms.RESIDENCE_STATE }}">
-          <option value="{{ forms.RESIDENCE_STATE_NONE }}"{% if not plan.household.residence_state %} selected{% endif %}>{{ forms.RESIDENCE_STATE_NONE_LABEL }}</option>
-          {% for state in forms.TAX_MODELED_STATES %}
-          <option value="{{ state }}"{% if plan.household.residence_state == state %} selected{% endif %}>{{ state }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <a href="{{ forms.RESIDENCE_STATE_REQUEST_ISSUE_URL }}" target="_blank" rel="noopener" title="Vote for additional state income-tax models">{{ forms.RESIDENCE_STATE_REQUEST_LINK_TEXT }}</a>
+      <div class="field-with-help">
+        <label>
+          Residence state
+          <select name="{{ forms.RESIDENCE_STATE }}">
+            <option value="{{ forms.RESIDENCE_STATE_NONE }}"{% if not plan.household.residence_state %} selected{% endif %}>{{ forms.RESIDENCE_STATE_NONE_LABEL }}</option>
+            {% for state in forms.TAX_MODELED_STATES %}
+            <option value="{{ state }}"{% if plan.household.residence_state == state %} selected{% endif %}>{{ state }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% call field_help.help("Residence state") %}
+        <p>{{ editor_help.RESIDENCE_STATE_HELP }} {{ field_help.link(forms.RESIDENCE_STATE_REQUEST_ISSUE_URL, forms.RESIDENCE_STATE_REQUEST_LINK_TEXT, title="Vote for additional state income-tax models") }}</p>
+        {% endcall %}
+      </div>
       <label>
         Social Security taxable fraction
         <input

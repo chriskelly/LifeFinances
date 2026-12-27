@@ -2,6 +2,7 @@ import re
 import sqlite3
 from datetime import date
 from decimal import Decimal
+from html import unescape
 from xml.etree import ElementTree
 
 import httpx2 as httpx
@@ -191,6 +192,33 @@ def test_editor_household_residence_state_is_modeled_state_dropdown(
         assert f">{state}</option>" in response.text
     assert RESIDENCE_STATE_REQUEST_ISSUE_URL in response.text
     assert RESIDENCE_STATE_REQUEST_LINK_TEXT in response.text
+
+
+def test_editor_household_residence_state_help_contains_request_link(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_HOUSEHOLD}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    assert body.count(f'href="{RESIDENCE_STATE_REQUEST_ISSUE_URL}"') == 1
+    assert 'aria-label="Help for Residence state"' in body
+    assert "data-help-tip" in body
+    assert 'role="tooltip"' not in body
+    help_label = body.index('aria-label="Help for Residence state"')
+    bubble_start = body.index('<div class="help-tip-bubble">', help_label)
+    bubble_end = body.index("</details>", bubble_start)
+    link_start = body.index(f'href="{RESIDENCE_STATE_REQUEST_ISSUE_URL}"')
+    assert bubble_start < link_start < bubble_end
+    bubble = body[bubble_start:bubble_end]
+    assert (
+        "State income tax is modeled only for the states offered in this menu."
+        in bubble
+    )
+    assert RESIDENCE_STATE_REQUEST_LINK_TEXT in bubble
+    assert 'title="Vote for additional state income-tax models"' in bubble
+    assert 'target="_blank"' in bubble
+    assert 'rel="noopener"' in bubble
 
 
 def test_editor_household_partner_toggle_always_confirms_on_remove(
