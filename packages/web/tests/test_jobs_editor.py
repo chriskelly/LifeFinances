@@ -23,12 +23,14 @@ from web.sections import JOBS_TITLE
 from web import forms
 
 from .row_helpers import (
+    Node,
     assert_row_collapsed,
     assert_row_templates,
     assert_sabbatical_rows_nested_in_job,
     input_attrs,
     rendered_rows,
     row_summary_labels,
+    template_rows,
 )
 
 
@@ -866,3 +868,86 @@ def test_editor_jobs_start_omits_plan_start_option(
     assert "Plan start" not in response.text
     assert "Plan horizon" in response.text
     assert 'value="now"' in response.text
+
+
+def _job_control_names(row: Node) -> list[str]:
+    row_fields = next(
+        child
+        for child in row.children
+        if child.tag == "div" and "row-fields" in child.classes()
+    )
+    names: list[str] = []
+
+    def collect(node: Node) -> None:
+        for child in node.children:
+            if child.tag == "template":
+                continue
+            if child.tag in {"input", "select"} and child.attrs.get("type") != "hidden":
+                name = child.attrs.get("name")
+                if name:
+                    names.append(name)
+            collect(child)
+
+    collect(row_fields)
+    return names
+
+
+def test_editor_jobs_orders_label_start_end_then_annual_and_pension_fields(
+    client: TestClient, repo: PlanRepository, plan_id: int
+) -> None:
+    seeded = repo.get_by_id(plan_id)
+    assert seeded is not None
+    seeded.household.person1.jobs = [
+        Job(
+            label="Engineer",
+            annual_income=Decimal("150000"),
+            start=CalendarMonthBoundary(year=2020, month=1),
+            sabbaticals=[
+                SabbaticalWindow(
+                    start=CalendarMonthBoundary(year=2027, month=1),
+                    end=CalendarMonthBoundary(year=2027, month=7),
+                    remaining_fraction=Decimal("0.5"),
+                )
+            ],
+        )
+    ]
+    repo.save(plan_id, seeded)
+
+    response = client.get(f"{EDITOR_JOBS}?plan={plan_id}")
+
+    assert response.status_code == 200
+    existing_rows = rendered_rows(response.text, "job-row")
+    assert len(existing_rows) == 1
+    job_templates = template_rows(response.text, prefix="jobs", row_class="job-row")
+    assert job_templates
+    expected_job_order = [
+        "jobs[0].label",
+        "jobs[0].start_kind",
+        "jobs[0].end_kind",
+        "jobs[0].annual_income",
+        "jobs[0].annual_tax_deferred",
+        "jobs[0].annual_raise",
+        "jobs[0].social_security_eligible",
+        "jobs[0].pension",
+        "jobs[0].pension_service_start_kind",
+        "jobs[0].pension_claim_kind",
+        "jobs[0].pension_averaging_months",
+        "jobs[0].pension_trust_factor",
+        "jobs[0].pension_growth",
+    ]
+    existing_names: list[str] = []
+    for row in [*existing_rows, *job_templates]:
+        names = _job_control_names(row)
+        order_indices = [names.index(name) for name in expected_job_order]
+        assert order_indices == sorted(order_indices)
+        assert names[0] == "jobs[0].label"
+        if row is existing_rows[0]:
+            existing_names = names
+
+    sabbatical_order = [
+        "jobs[0].sabbaticals[0].start_kind",
+        "jobs[0].sabbaticals[0].end_kind",
+        "jobs[0].sabbaticals[0].remaining_fraction",
+    ]
+    sabbatical_indices = [existing_names.index(name) for name in sabbatical_order]
+    assert sabbatical_indices == sorted(sabbatical_indices)

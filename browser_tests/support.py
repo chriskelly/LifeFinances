@@ -40,6 +40,15 @@ def section_rows(*, page: Page, section: str, prefix: str) -> Locator:
     return page.locator(f"{section} .rows[data-prefix='{prefix}']").first
 
 
+def help_tip(
+    *, scope: Page | Locator, label: str, section: str | None = None
+) -> Locator:
+    selector = f"details.help-tip:has(> summary[aria-label='Help for {label}'])"
+    if section is not None:
+        selector = f"{section} {selector}"
+    return scope.locator(selector)
+
+
 def add_row(container: Locator, *, add_label: str) -> Locator:
     index = container.locator(":scope > details.row").count()
     container.get_by_role("button", name=add_label, exact=True).click()

@@ -11,15 +11,17 @@
       hx-trigger="input changed delay:750ms"
       hx-swap="none"
     >
-      <div class="field-with-help">
-        <label>Claim age (years)
-          <input type="number" name="{{ forms.CLAIM_AGE_YEARS }}" value="{{ person.social_security.claim_age_months // 12 }}">
+      <div class="field-row">
+        <div class="field-with-help">
+          <label>Claim age (years)
+            <input type="number" name="{{ forms.CLAIM_AGE_YEARS }}" value="{{ person.social_security.claim_age_months // 12 }}">
+          </label>
+          {{ field_help.help("Claim age (years)", editor_help.CLAIM_AGE_YEARS_HELP) }}
+        </div>
+        <label>+ months
+          <input type="number" min="0" max="11" name="{{ forms.CLAIM_AGE_MONTHS }}" value="{{ person.social_security.claim_age_months % 12 }}">
         </label>
-        {{ field_help.help("Claim age (years)", editor_help.CLAIM_AGE_YEARS_HELP) }}
       </div>
-      <label>+ months
-        <input type="number" min="0" max="11" name="{{ forms.CLAIM_AGE_MONTHS }}" value="{{ person.social_security.claim_age_months % 12 }}">
-      </label>
     </form>
     <form
       hx-post="{{ routes.PLAN_SS_EARNINGS }}?plan={{ plan_id }}&person={{ pid }}"

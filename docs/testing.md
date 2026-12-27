@@ -17,9 +17,10 @@ It starts the app with `LIFE_FINANCES_DB_PATH` pointed at a throwaway database
 the target instead of skipping. CI runs the same target.
 
 The list below is the full checklist. The harness automates the add, focus,
-summary, sabbatical, removal, `existing_index`, pane-toggle, Plotly resize, and
-corrupt-storage cases; keyboard/focus-ring, computed-style, partner-independence,
-and sabbatical re-add-after-removal/attribution checks remain manual.
+summary, sabbatical, removal, `existing_index`, pane-toggle, Plotly resize,
+corrupt-storage, job field-order, and Social Security claim-age row/reflow
+cases; keyboard/focus-ring, computed-style, partner-independence, and
+sabbatical re-add-after-removal/attribution checks remain manual.
 
 - Add a job, spending row, or income row: it opens, its label is focused, and
   the summary follows the label as it is typed. Clearing the label or entering
@@ -43,3 +44,7 @@ and sabbatical re-add-after-removal/attribution checks remain manual.
   with a -2px offset.
 - Toggle the pane rail and confirm the Plotly chart resizes; corrupt
   `lifeFinances.panes` and confirm the editor falls back to visible.
+- Open an existing or cloned job row and confirm Label → Start → End → Annual
+  income order.
+- Confirm the Social Security claim-age years and months inputs share one row
+  above the `.field-row` minimum width and reflow without clipping below it.

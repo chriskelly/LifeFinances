@@ -11,6 +11,10 @@ colors, density, or `../web/static/style.css`.
 - Live emitted Pico roles: surfaces, primary family, invalid/del, plus density tokens above. To add secondary/contrast, copy names from https://picocss.com/docs/css-variables into `PICO_LIGHT` — do not comment-dump Pico's full theme.
 - Custom CSS is for split-pane shell, plan-menu positioning, editor section and
   list-row disclosures, the pane rail, Plotly `#results-chart` min-height, HTMX
-  error-banner layout, editor help tooltips, and JS-driven show/hide. Prefer
-  stock Pico for forms.
+  error-banner layout, editor help tooltips, shared side-by-side form-field rows
+  (`.field-row`), and JS-driven show/hide. Prefer stock Pico for forms.
+- `.field-row` lays a pair of related fields side by side with equal widths and
+  wraps them onto separate lines when each would be narrower than its
+  `flex-basis` in `style.css`. Adjust that `flex-basis` there rather than adding
+  per-section row overrides.
 - If Pico makes plan-menu × or boundary rows unusable: try a structural HTML tweak first; then **one** named hatch (`.compact-controls`) that only changes spacing and still uses `--pico-*` for color. No ad-hoc per-widget override pile-up.

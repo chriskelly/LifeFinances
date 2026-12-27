@@ -626,6 +626,24 @@ details.help-tip > summary.help-tip-toggle:focus-visible {
   margin-bottom: 0;
 }
 
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  /* Bottom-align fields so inputs stay aligned when only one label wraps. */
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.field-row > * {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+
+.field-row label {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
 .field-with-help {
   position: relative;
 }
