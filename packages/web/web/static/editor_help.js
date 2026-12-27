@@ -12,6 +12,12 @@
     return tip.querySelector(":scope > .help-tip-bubble");
   }
 
+  function pruneDisconnected() {
+    if (currentTip && !currentTip.isConnected) currentTip = null;
+    if (pinnedTip && !pinnedTip.isConnected) pinnedTip = null;
+    if (hoveredTip && !hoveredTip.isConnected) hoveredTip = null;
+  }
+
   function closeTip(tip) {
     if (!tip) return;
     if (tip.open) tip.open = false;
@@ -20,7 +26,7 @@
     if (hoveredTip === tip) hoveredTip = null;
   }
 
-  function closeOthers(except) {
+  function closeOpenTips(except) {
     document
       .querySelectorAll("details[data-help-tip][open]")
       .forEach(function (tip) {
@@ -29,6 +35,7 @@
   }
 
   function positionBubble(tip) {
+    if (!tip || !tip.isConnected) return;
     const bubble = bubbleOf(tip);
     const toggle = toggleOf(tip);
     if (!bubble || !toggle) return;
@@ -42,27 +49,29 @@
       : metric
         ? metric.getBoundingClientRect()
         : toggle.getBoundingClientRect();
-    let left = metric && !field ? anchorRect.left : anchorRect.right - bubbleRect.width;
+    let left =
+      metric && !field ? anchorRect.left : anchorRect.right - bubbleRect.width;
     left = Math.max(
       margin,
       Math.min(left, window.innerWidth - bubbleRect.width - margin)
     );
+    const maxTop = Math.max(
+      margin,
+      window.innerHeight - bubbleRect.height - margin
+    );
     let top = anchorRect.bottom + gap;
     if (top + bubbleRect.height > window.innerHeight - margin) {
       const above = anchorRect.top - bubbleRect.height - gap;
-      top =
-        above >= margin
-          ? above
-          : Math.max(margin, window.innerHeight - bubbleRect.height - margin);
+      top = above >= margin ? above : maxTop;
     }
+    top = Math.max(margin, Math.min(top, maxTop));
     bubble.style.left = Math.round(left) + "px";
     bubble.style.top = Math.round(top) + "px";
   }
 
-  function openTip(tip, options) {
+  function openTip(tip, pinned = false) {
     if (!tip) return;
-    const pinned = Boolean(options && options.pinned);
-    closeOthers(tip);
+    closeOpenTips(tip);
     if (!tip.open) tip.open = true;
     currentTip = tip;
     if (pinned) pinnedTip = tip;
@@ -81,7 +90,7 @@
     if (closeTimer) clearTimeout(closeTimer);
     closeTimer = setTimeout(function () {
       closeTimer = null;
-      if (!tip.open) return;
+      if (!tip.isConnected || !tip.open) return;
       if (pinnedTip === tip) return;
       if (hoveredTip === tip) return;
       if (tip.contains(document.activeElement)) return;
@@ -91,6 +100,7 @@
 
   document.addEventListener("pointerover", function (event) {
     if (event.pointerType === "touch") return;
+    pruneDisconnected();
     const tip = tipForTarget(event.target);
     if (!tip) return;
     if (closeTimer) {
@@ -99,7 +109,7 @@
     }
     hoveredTip = tip;
     if (currentTip !== tip || !tip.open) {
-      openTip(tip, { pinned: pinnedTip === tip });
+      openTip(tip, pinnedTip === tip);
     }
   });
 
@@ -123,7 +133,7 @@
       target.matches("summary.help-tip-toggle") &&
       target.matches(":focus-visible")
     ) {
-      openTip(tip, { pinned: pinnedTip === tip });
+      openTip(tip, pinnedTip === tip);
     } else if (tip.open) {
       currentTip = tip;
       positionBubble(tip);
@@ -138,12 +148,14 @@
     const next = event.relatedTarget;
     if (next instanceof Node && tip.contains(next)) return;
     if (hoveredTip === tip) return;
+    if (pinnedTip === tip) return;
     closeTip(tip);
   });
 
   document.addEventListener("click", function (event) {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    pruneDisconnected();
     const summary = target.closest("summary.help-tip-toggle");
     if (summary) {
       event.preventDefault();
@@ -152,20 +164,18 @@
       if (tip.open && pinnedTip === tip) {
         closeTip(tip);
       } else {
-        openTip(tip, { pinned: true });
+        openTip(tip, true);
       }
       return;
     }
     if (target.closest("details[data-help-tip]")) return;
-    document
-      .querySelectorAll("details[data-help-tip][open]")
-      .forEach(function (tip) {
-        closeTip(tip);
-      });
+    closeOpenTips();
   });
 
   document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape" || !currentTip) return;
+    if (event.key !== "Escape") return;
+    pruneDisconnected();
+    if (!currentTip) return;
     const tip = currentTip;
     const active = document.activeElement;
     const toggle = toggleOf(tip);
@@ -179,12 +189,21 @@
   window.addEventListener(
     "scroll",
     function () {
-      if (currentTip && currentTip.open) positionBubble(currentTip);
+      pruneDisconnected();
+      if (currentTip && currentTip.isConnected && currentTip.open) {
+        positionBubble(currentTip);
+      }
     },
     true
   );
 
   window.addEventListener("resize", function () {
-    if (currentTip && currentTip.open) positionBubble(currentTip);
+    pruneDisconnected();
+    if (currentTip && currentTip.isConnected && currentTip.open) {
+      positionBubble(currentTip);
+    }
   });
+
+  document.addEventListener("htmx:afterSwap", pruneDisconnected);
+  document.addEventListener("htmx:afterSettle", pruneDisconnected);
 })();

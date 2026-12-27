@@ -89,7 +89,12 @@ def test_editor_spending_help_tooltips_and_exemptions(
     body = unescape(response.text)
 
     assert response.status_code == 200
-    for label in ("Monthly amount", "Nominal", "Annual growth", "Legacy target"):
+    for label in (
+        "Monthly amount",
+        "Nominal (not inflation-adjusted)",
+        "Annual growth",
+        "Legacy target",
+    ):
         assert f'aria-label="Help for {label}"' in body
     assert (
         "How much to target leaving at the end of the plan, in today's "

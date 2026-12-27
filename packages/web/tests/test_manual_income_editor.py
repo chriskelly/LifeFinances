@@ -57,7 +57,11 @@ def test_editor_manual_income_help_tooltips_and_exemptions(
     body = unescape(response.text)
 
     assert response.status_code == 200
-    for label in ("Monthly amount", "Nominal", "Annual growth"):
+    for label in (
+        "Monthly amount",
+        "Nominal (not inflation-adjusted)",
+        "Annual growth",
+    ):
         assert f'aria-label="Help for {label}"' in body
     assert (
         "Monthly amount across the selected date window. Enter in today's "

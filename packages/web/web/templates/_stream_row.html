@@ -18,7 +18,7 @@
     </div>
     <div class="field-with-help">
       <label class="checkbox-label"><input type="checkbox" name="{{ prefix }}[{{ index }}].{{ forms.STREAM_IS_NOMINAL }}" value="on"{% if stream and stream.is_nominal %} checked{% endif %}> Nominal (not inflation-adjusted)</label>
-      {{ field_help.help("Nominal", editor_help.STREAM_NOMINAL_HELP) }}
+      {{ field_help.help("Nominal (not inflation-adjusted)", editor_help.STREAM_NOMINAL_HELP) }}
     </div>
     <div class="field-with-help">
       <label>Annual growth <input type="text" inputmode="decimal" class="percent-input" name="{{ prefix }}[{{ index }}].{{ forms.STREAM_ANNUAL_GROWTH_RATE }}" value="{{ (stream.annual_growth_rate if stream else 0)|percent }}"></label>

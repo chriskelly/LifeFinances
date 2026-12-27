@@ -196,6 +196,14 @@ def test_editor_household_residence_state_is_modeled_state_dropdown(
     assert RESIDENCE_STATE_REQUEST_LINK_TEXT in response.text
 
 
+def _help_bubble(body: str, label: str) -> str:
+    marker = f'aria-label="Help for {label}"'
+    start = body.index(marker)
+    bubble_start = body.index('<div class="help-tip-bubble">', start)
+    bubble_end = body.index("</details>", bubble_start)
+    return body[bubble_start:bubble_end]
+
+
 def test_editor_household_residence_state_help_contains_request_link(
     client: TestClient, plan_id: int
 ) -> None:
@@ -242,16 +250,17 @@ def test_editor_household_remaining_help_tooltips_and_exemptions(
         "jobs and Social Security earnings when saved." in body
     )
     assert 'aria-label="Help for Social Security taxable fraction"' in body
+    taxable_bubble = _help_bubble(body, "Social Security taxable fraction")
     assert (
         "Share of Social Security benefits included in federal ordinary "
         "income and therefore subject to taxation (85% is the max). Read more "
-        "here:" in body
+        "here:" in taxable_bubble
     )
     assert (
         '<a href="https://www.ssa.gov/faqs/en/questions/KA-02471.html" '
         'target="_blank" rel="noopener">'
         "https://www.ssa.gov/faqs/en/questions/KA-02471.html</a>. State tax "
-        "excludes Social Security in both modeled states." in body
+        "excludes Social Security in both modeled states." in taxable_bubble
     )
     assert 'aria-label="Help for Social Security trust factor"' in body
     assert (
@@ -286,25 +295,27 @@ def test_editor_settings_key_help_contains_api_key_links(
 
     assert response.status_code == 200
     assert 'aria-label="Help for FRED API key"' in body
+    fred_bubble = _help_bubble(body, "FRED API key")
     assert (
         "Optional FRED API key used to refresh suggested inflation (T10YIE). "
         "Without one, you're using the older cached values. The key is "
-        "available for free here:" in body
+        "available for free here:" in fred_bubble
     )
     assert (
         '<a href="https://fred.stlouisfed.org/docs/api/api_key.html" '
         'target="_blank" rel="noopener">'
-        "https://fred.stlouisfed.org/docs/api/api_key.html</a>" in body
+        "https://fred.stlouisfed.org/docs/api/api_key.html</a>" in fred_bubble
     )
     assert 'aria-label="Help for EOD API key"' in body
+    eod_bubble = _help_bubble(body, "EOD API key")
     assert (
         "Optional EOD Historical Data API key used to refresh the S&P 500 "
         "close for CAPE-based planning returns. Without one, you're using the "
-        "older cached values. The key is available for free here:" in body
+        "older cached values. The key is available for free here:" in eod_bubble
     )
     assert (
         '<a href="https://eodhd.com/" target="_blank" rel="noopener">'
-        "https://eodhd.com/</a>" in body
+        "https://eodhd.com/</a>" in eod_bubble
     )
 
 

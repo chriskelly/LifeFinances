@@ -9,6 +9,52 @@ def _help(page: Page, section: str, label: str):
     )
 
 
+def _assert_inside_viewport(page: Page, box) -> None:
+    viewport = page.viewport_size
+    assert viewport is not None and box is not None
+    assert box["x"] >= 0, (box, viewport)
+    assert box["y"] >= 0, (box, viewport)
+    assert box["x"] + box["width"] <= viewport["width"], (box, viewport)
+    assert box["y"] + box["height"] <= viewport["height"], (box, viewport)
+
+
+def _assert_help_text_clear(tip) -> None:
+    summary = tip.locator("> summary")
+    icon_box = summary.bounding_box()
+    assert icon_box is not None
+    rects = tip.evaluate(
+        """el => {
+          const wrapper = el.parentElement;
+          const walker = document.createTreeWalker(wrapper, NodeFilter.SHOW_TEXT);
+          const rects = [];
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (!node.textContent.trim()) continue;
+            if (el.contains(node)) continue;
+            const parent = node.parentElement;
+            if (parent &&
+                parent.closest("select, option, input, textarea, button, script, style")) {
+              continue;
+            }
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const rect of range.getClientRects()) {
+              rects.push(rect.toJSON());
+            }
+          }
+          return rects;
+        }"""
+    )
+    for rect in rects:
+        overlaps = not (
+            rect["x"] + rect["width"] <= icon_box["x"]
+            or icon_box["x"] + icon_box["width"] <= rect["x"]
+            or rect["y"] + rect["height"] <= icon_box["y"]
+            or icon_box["y"] + icon_box["height"] <= rect["y"]
+        )
+        assert not overlaps, (rect, icon_box)
+
+
 def test_residence_state_help_keyboard_focus_and_escape(editor_page: Page) -> None:
     open_section(page=editor_page, section="#editor-household")
     help_tip = _help(editor_page, "#editor-household", "Residence state")
@@ -40,14 +86,25 @@ def test_residence_state_help_keyboard_focus_and_escape(editor_page: Page) -> No
     expect(help_tip).not_to_have_js_property("open", True)
     assert summary.evaluate("element => document.activeElement === element")
 
-    editor_page.keyboard.press("Space")
+    # Keyboard focus alone opens unpinned and closes when focus leaves.
+    select = editor_page.locator("#editor-household select[name='residence_state']")
+    select.focus()
+    editor_page.keyboard.press("Tab")
     expect(help_tip).to_have_js_property("open", True)
-    editor_page.keyboard.press("Space")
+    outline = summary.evaluate(
+        """el => {
+          const style = getComputedStyle(el);
+          return {width: style.outlineWidth, style: style.outlineStyle};
+        }"""
+    )
+    assert outline == {"width": "2px", "style": "solid"}
+    editor_page.keyboard.press("Shift+Tab")
     expect(help_tip).not_to_have_js_property("open", True)
 
+    summary.focus()
     editor_page.keyboard.press("Space")
     expect(help_tip).to_have_js_property("open", True)
-    editor_page.keyboard.press("Shift+Tab")
+    editor_page.keyboard.press("Space")
     expect(help_tip).not_to_have_js_property("open", True)
 
 
@@ -84,6 +141,16 @@ def test_residence_state_help_click_pins_and_outside_click_closes(
     expect(spending_help.locator(".help-tip-bubble")).to_be_visible()
     editor_page.keyboard.press("Escape")
     expect(spending_help.locator(".help-tip-bubble")).to_be_hidden()
+
+    summary.click()
+    expect(bubble).to_be_visible()
+    editor_page.mouse.move(4, 4)
+    editor_page.wait_for_timeout(250)
+    expect(bubble).to_be_visible()
+    editor_page.locator("#editor-household select[name='residence_state']").focus()
+    expect(bubble).to_be_visible()
+    editor_page.keyboard.press("Escape")
+    expect(bubble).to_be_hidden()
 
 
 def test_help_hover_stays_open_and_link_opens_in_new_page(editor_page: Page) -> None:
@@ -174,6 +241,7 @@ def test_help_icons_are_centered_and_pico_summary_styles_are_reset(
                 afterContent: after.content,
                 afterDisplay: after.display,
                 marginBottom: getComputedStyle(el).marginBottom,
+                color: getComputedStyle(el).color,
               };
             }"""
         )
@@ -182,6 +250,7 @@ def test_help_icons_are_centered_and_pico_summary_styles_are_reset(
         assert metrics["afterContent"] == "none", metrics
         assert metrics["afterDisplay"] == "none", metrics
         assert metrics["marginBottom"] == "0px", metrics
+        assert metrics["color"] == "rgb(100, 107, 121)", metrics
 
         summary.click()
         metrics_open = summary.evaluate(
@@ -191,6 +260,7 @@ def test_help_icons_are_centered_and_pico_summary_styles_are_reset(
             })"""
         )
         assert metrics_open["marginBottom"] == "0px", metrics_open
+        assert metrics_open["color"] == "rgb(1, 114, 173)", metrics_open
         editor_page.keyboard.press("Escape")
 
 
@@ -256,13 +326,23 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
     annual_bubble = annual_help.locator(".help-tip-bubble")
     annual_help.locator("> summary").click()
     expect(annual_bubble).to_be_visible()
-    box = annual_bubble.bounding_box()
-    assert box is not None
-    viewport = editor_page.viewport_size
-    assert viewport is not None
-    assert box["x"] >= 0 and box["x"] + box["width"] <= viewport["width"]
-    annual_help.locator("> summary").click()
+    _assert_inside_viewport(editor_page, annual_bubble.bounding_box())
+
+    pension_help = row.locator(
+        "details.help-tip:has(> summary[aria-label='Help for Pension'])"
+    )
+    pension_bubble = pension_help.locator(".help-tip-bubble")
+    pension_help.locator("> summary").click()
     expect(annual_bubble).to_be_hidden()
+    expect(pension_bubble).to_be_visible()
+    _assert_inside_viewport(editor_page, pension_bubble.bounding_box())
+    pension_link = pension_bubble.locator("a")
+    expect(pension_link).to_have_attribute(
+        "href", "https://github.com/chriskelly/LifeFinances/issues/197"
+    )
+    expect(pension_link).to_have_text("More pension options (#197)")
+    pension_help.locator("> summary").click()
+    expect(pension_bubble).to_be_hidden()
 
     labels = row.locator("label")
     before_boxes = [labels.nth(i).bounding_box() for i in range(labels.count())]
@@ -272,12 +352,7 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
     eligible_button = eligible_help.locator("> summary")
     eligible_button.click()
     expect(eligible_help.locator(".help-tip-bubble")).to_be_visible()
-    eligible_box = eligible_button.bounding_box()
-    checkbox_box = row.locator(
-        "input[name$='.social_security_eligible']"
-    ).bounding_box()
-    assert eligible_box is not None and checkbox_box is not None
-    assert eligible_box["x"] >= checkbox_box["x"] + checkbox_box["width"]
+    _assert_help_text_clear(eligible_help)
     after_boxes = [labels.nth(i).bounding_box() for i in range(labels.count())]
     assert after_boxes == before_boxes
     eligible_button.click()
@@ -287,8 +362,12 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
         "details.help-tip:has(> summary[aria-label='Help for Service start'])"
     )
     service_button = service_help.locator("> summary")
+    service_before = [labels.nth(i).bounding_box() for i in range(labels.count())]
     service_button.click()
-    expect(service_help.locator(".help-tip-bubble")).to_be_visible()
+    service_bubble = service_help.locator(".help-tip-bubble")
+    expect(service_bubble).to_be_visible()
+    _assert_inside_viewport(editor_page, service_bubble.bounding_box())
+    _assert_help_text_clear(service_help)
     service_box = service_button.bounding_box()
     boundary_box = (
         service_help.locator("xpath=..").locator(".boundary-control").bounding_box()
@@ -301,9 +380,18 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
         or boundary_box["y"] + boundary_box["height"] <= service_box["y"]
     )
     assert not overlaps
+    service_after = [labels.nth(i).bounding_box() for i in range(labels.count())]
+    assert service_after == service_before
+
+    claim_help = row.locator(
+        "details.help-tip:has(> summary[aria-label='Help for Claim'])"
+    )
+    claim_help.locator("> summary").click()
+    expect(service_bubble).to_be_hidden()
+    expect(claim_help.locator(".help-tip-bubble")).to_be_visible()
 
     editor_page.locator("#editor-jobs h2").click()
-    expect(service_help.locator(".help-tip-bubble")).to_be_hidden()
+    expect(claim_help.locator(".help-tip-bubble")).to_be_hidden()
 
 
 def test_cloned_stream_row_tooltips(editor_page: Page) -> None:
@@ -320,6 +408,7 @@ def test_cloned_stream_row_tooltips(editor_page: Page) -> None:
     income_bubble = income_help.locator(".help-tip-bubble")
     income_help.locator("> summary").click()
     expect(income_bubble).to_be_visible()
+    _assert_inside_viewport(editor_page, income_bubble.bounding_box())
     income_help.locator("> summary").click()
     expect(income_bubble).to_be_hidden()
 
@@ -336,14 +425,55 @@ def test_cloned_stream_row_tooltips(editor_page: Page) -> None:
     amount_bubble = amount_help.locator(".help-tip-bubble")
     amount_help.locator("> summary").click()
     expect(amount_bubble).to_be_visible()
+    _assert_inside_viewport(editor_page, amount_bubble.bounding_box())
     nominal_help = spending_row.locator(
-        "details.help-tip:has(> summary[aria-label='Help for Nominal'])"
+        "details.help-tip:has(> summary[aria-label='Help for Nominal (not inflation-adjusted)'])"
     )
     nominal_help.locator("> summary").click()
     expect(amount_bubble).to_be_hidden()
     expect(nominal_help.locator(".help-tip-bubble")).to_be_visible()
+    _assert_inside_viewport(
+        editor_page, nominal_help.locator(".help-tip-bubble").bounding_box()
+    )
     editor_page.locator("#editor-spending h2").click()
     expect(nominal_help.locator(".help-tip-bubble")).to_be_hidden()
+
+
+def test_checkbox_help_icons_clear_label_text_at_narrow_viewport(
+    editor_page: Page,
+) -> None:
+    editor_page.set_viewport_size({"width": 380, "height": 700})
+    open_section(page=editor_page, section="#editor-household")
+    _assert_help_text_clear(
+        _help(editor_page, "#editor-household", "Include a partner")
+    )
+
+    open_section(page=editor_page, section="#editor-simulation-details")
+    _assert_help_text_clear(
+        _help(editor_page, "#editor-simulation-details", "Stagger run starts")
+    )
+
+    open_section(page=editor_page, section="#editor-jobs")
+    jobs = editor_page.locator("#editor-jobs .rows[data-prefix='jobs']").first
+    row = add_row(container=jobs, add_label="Add job")
+    _assert_help_text_clear(
+        row.locator(
+            "details.help-tip:has(> summary[aria-label='Help for Social Security eligible'])"
+        )
+    )
+
+    open_section(page=editor_page, section="#editor-manual-income")
+    income_rows = section_rows(
+        page=editor_page,
+        section="#editor-manual-income",
+        prefix="streams",
+    )
+    income_row = add_row(container=income_rows, add_label="Add income stream")
+    _assert_help_text_clear(
+        income_row.locator(
+            "details.help-tip:has(> summary[aria-label='Help for Nominal (not inflation-adjusted)'])"
+        )
+    )
 
 
 def test_help_bubble_stays_inside_narrow_viewport_and_repositions(
@@ -377,6 +507,10 @@ def test_help_bubble_stays_inside_narrow_viewport_and_repositions(
     editor_page.set_viewport_size({"width": 640, "height": 580})
     editor_page.wait_for_timeout(50)
     resized = bubble.bounding_box()
-    assert resized is not None
-    assert resized["x"] >= 0 and resized["x"] + resized["width"] <= 640
-    assert resized["y"] >= 0 and resized["y"] + resized["height"] <= 580
+    _assert_inside_viewport(editor_page, resized)
+
+    editor_page.locator("#editor-pane").evaluate(
+        "el => { el.scrollTop = el.scrollHeight; }"
+    )
+    editor_page.wait_for_timeout(50)
+    _assert_inside_viewport(editor_page, bubble.bounding_box())
