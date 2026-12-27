@@ -432,3 +432,26 @@ def test_build_diagnostics_net_income_total_includes_contributions() -> None:
         diagnostics.net_income_job, np.array([125.0, 0.0], dtype=np.float64)
     )
     np.testing.assert_allclose(diagnostics.net_income_total, diagnostics.net_income_job)
+
+
+def test_savings_carve_wealth_base_includes_contribution_npv() -> None:
+    months = 1
+    processed = replace(
+        _flat_processed(months, starting_balance=100.0),
+        npv_income_without_current=np.array([10.0]),
+        npv_contributions_without_current=np.array([5.0]),
+        npv_essential_without_current=np.zeros(months),
+        npv_discretionary_without_current=np.zeros(months),
+        legacy_npv=np.zeros(months),
+    )
+
+    carve = _savings_carve(
+        processed=processed,
+        month=0,
+        balance_after_withdrawals=80.0,
+        scale_discretionary=1.0,
+        scale_legacy=1.0,
+    )
+
+    assert float(carve.income_npv) == 15.0
+    assert float(carve.wealth_base) == 95.0

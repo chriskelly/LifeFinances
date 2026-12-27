@@ -96,10 +96,8 @@ empty list. Each row is one annual amount in today's dollars:
 - `owner` — `person1`, `person2`, or `joint`;
 - `funding` — `payroll` or `savings` (default `savings`).
 
-Rows have no IDs and are addressed by list position. Payroll rows are processed
-before savings rows. Among savings rows, traditional IRA rows are funded first
-from the surplus, then Roth and taxable rows; each group follows list order.
-There is no job ID or per-job association; payroll rows aggregate by owner.
+Rows have no IDs and are addressed by list position. There is no job ID or
+per-job association; payroll rows aggregate by owner.
 
 ### Funding and destination rules
 
@@ -109,18 +107,13 @@ There is no job ID or per-job association; payroll rows aggregate by owner.
 - Savings rows must use `traditional_ira`, `roth_ira`, or `taxable`; employer
   destinations are rejected. `traditional_ira` and `roth_ira` require a person
   owner, and only `taxable` may be jointly owned.
-- A savings-funded traditional row is a deductible IRA contribution funded
-  first from the surplus, clamped; the tax benefit raises the surplus available
-  to later rows. Savings-funded Roth and taxable rows are after-tax, funded from
-  the remaining surplus after the traditional rows, in list order, clamped, with
-  excess going to taxable.
 - Every row's `(destination_type, owner)` must match at least one account in
   `Portfolio.accounts`, including rows whose `annual_amount` is zero. Multiple
   accounts of the same type and owner are allowed; the engine allocates pro rata
-  across them. Destination is by account type and owner, never by account
-  instance.
+  across them when buckets land. Destination is by account type and owner, never
+  by account instance.
 - The model does not cap payroll rows by job income or timing. A payroll row may
-  exceed a job's income; clamping to actual monthly pay is a simulation concern.
+  exceed a job's income; monthly clamping is a simulation concern.
 - Like accounts, a contribution does not check its owner against the household;
   `person2` and `joint` are accepted even when the plan has no `person2`.
 
@@ -128,14 +121,82 @@ Not modelled: contribution limits, employer match, vesting, fees, per-account
 destinations, per-job association, stable IDs, non-deductible basis, and
 account-to-account transfers.
 
-## Legacy tax-deferred migration
+## Contribution cashflow and source of truth
 
-`Job.annual_tax_deferred` remains the simulation source for tax-deferred job
-income; `Portfolio.contributions` is stored but not read by the simulation or
-editors.
+`Portfolio.contributions` drives domain cashflow, payroll income, taxes, and
+simulation inflows. `Job.annual_tax_deferred` is a deprecated stored-plan field
+that is migrated and zeroed on load; the engine never reads it.
+
+### Payroll rows
+
+- A payroll row's monthly request is `annual_amount / owner_earning_annual_income
+  × owner_gross`, rounded to cents. The denominator is the sum of
+  `annual_income` for the owner's jobs with positive projected gross that month:
+  ended jobs, future jobs before their start, and full-sabbatical months are
+  excluded; a partial-sabbatical month stays in at full `annual_income`.
+  Raises grow owner gross, so contributions grow with pay; jobs that are not
+  earning do not dilute or inflate the request.
+- Payroll rows are processed in plan list order per owner. Each actual
+  contribution is `min(request, remaining owner gross)`; later rows receive less
+  (or zero) when the owner's total payroll requests exceed gross. There is no
+  pro-rata clamp. Requested and actual series are both reported.
+- Every payroll row keeps one `ContributionSeries` in plan order, including
+  rows for an absent `person2` or an owner with no jobs; those rows have zero
+  requested and actual series.
+- Payroll rows whose destination treatment is `traditional` are pre-tax: they
+  reduce taxable ordinary income, but FICA and Medicare remain on full job gross.
+  Payroll Roth rows are after-tax: they do not reduce taxable income but still
+  reduce spendable cash. Both reduce `net_cashflow`.
+- The payroll clamp caps at gross job income, not take-home pay. Because
+  FICA/Medicare remains on full gross, actual contributions at or near gross can
+  leave monthly `net_cashflow` negative; the engine then draws from the
+  portfolio.
+
+### Savings rows and surplus
+
+- Savings rows request `annual_amount / 12` every horizon month, including
+  retirement months; there is no accumulation cutoff. Rows are funded only when
+  monthly surplus exists and are clamped to it.
+- Monthly surplus is `total gross income + taxes − actual payroll contributions`.
+  Savings rows are funded from that pre-spending surplus:
+  1. Savings-funded traditional IRA rows are funded first, in plan list order,
+     each clamped to `max(0, surplus)`. A funded traditional row is deductible
+     and reduces taxes; its tax saving is added to surplus for **later rows
+     only**. A row never uses its own tax benefit to fund itself. Only the
+     actually funded amount is deducted.
+  2. Savings-funded Roth IRA and taxable rows are then funded in plan list
+     order, each clamped to the remaining surplus, with no tax change.
+- A negative surplus funds no savings row and leaves `net_cashflow` negative.
+  Leftover surplus not requested by any savings row remains in spendable
+  `net_cashflow`; there is no synthetic taxable contribution row or excess
+  series. When Task 5 routes leftover/unspent cash into buckets, it goes to the
+  taxable bucket.
+- `net_cashflow = total gross + taxes − total actual contributions` and obeys
+  `net_cashflow + total_contributions = total_gross + taxes`. Actual
+  contributions cover both payroll and savings rows.
+
+### Spending plan and portfolio-funded contributions
+
+Contribution rows allocate the pre-spending post-tax/payroll surplus; they do
+not choose or reduce the TPAW spending plan. The engine includes contributions
+in total wealth and adds them to the balance before withdrawals, so spending
+targets stay at the original plan's targets. If planned contributions plus
+spending exceed current income, the shortfall is naturally funded by portfolio
+withdrawals (the full planned contribution still happens). There is no
+post-spending cap on contribution rows now or later in this epic. Once buckets
+and basis exist, this can incidentally move money across tax treatments (for
+example a taxable withdrawal alongside a Roth or traditional contribution); that
+is allowed. User-defined conversion schedules during retirement remain
+follow-up scope.
+
+### Legacy tax-deferred migration
+
+`Job.annual_tax_deferred` remains as a deprecated model field on `Job` so old
+stored JSON still parses and its `deferred <= annual_income` validator remains,
+but the jobs editor no longer exposes it and the engine never reads it.
 
 A pure helper, `migrate_legacy_deferrals(plan)`, maps the legacy field to
-contribution rows without applying the result:
+contribution rows without applying or zeroing:
 
 - Each job with a positive `annual_tax_deferred` becomes one payroll row:
   `label` is the job's label (`None` when unnamed), `annual_amount` is the
@@ -150,17 +211,43 @@ contribution rows without applying the result:
 - The helper never changes `annual_tax_deferred`, existing accounts, or
   existing contributions. It returns a new validated plan when it adds rows or
   accounts, and the input unchanged when there is nothing to migrate.
-- Applying the migration requires zeroing `Job.annual_tax_deferred` in the same
-  step. Once the legacy fields are zero, re-running the helper adds nothing, so
-  reloading does not duplicate rows. The helper itself does not zero or
-  deduplicate.
 
-## Legacy balance and current source of truth
+`PlanRepository.load_plan` applies the helper inside its validation `try` block
+and then zeros every job's `annual_tax_deferred` on the returned plan. Loading
+is read-only: the stored root JSON is unchanged until a normal save, and a
+reload of an untouched legacy row repeats the same deterministic migration
+without duplicating rows. Saving a loaded plan persists the migrated rows,
+synthesized accounts, and zeroed legacy fields; later loads add nothing. A
+migration or validation `ValidationError` returns `UnloadablePlan` exactly like
+other invalid stored rows. The jobs editor hides `annual_tax_deferred` and
+leaves existing contribution rows untouched when jobs are patched.
 
-`Portfolio.current_savings_balance` is required. The simulation reads it as the
-portfolio's starting balance, and the portfolio editor reads and writes it.
+Legacy multi-job caveat: because migrated rows carry no job ID and aggregate by
+owner, an old plan with multiple jobs having different schedules or raise paths
+can differ from the old per-job formula. Single-job legacy plans preserve the
+old economics exactly; the ticket and this doc record the caveat.
 
-`Portfolio.accounts` and `Portfolio.contributions` are stored in the plan but
-are not read by the simulation or the editors. `current_savings_balance` is
-therefore the only source for every result and every edit, whether `accounts`
-is empty or populated.
+### Legacy balance and current engine source
+
+`Portfolio.current_savings_balance` is required and remains the simulation's
+starting balance and the portfolio editor's source until Task 5. `accounts`
+still validate contribution destinations and receive migration synthesis, but
+the engine still has one balance and does not allocate by account type/basis;
+Task 5 owns bucket state. Contribution rows are read by the simulation now;
+`current_savings_balance` remains the only starting-balance source whether
+`accounts` is empty or populated.
+
+### Limitations
+
+- Contribution limits, employer match, vesting, fees, per-job association,
+  non-deductible traditional basis, account transfers, and a contribution
+  optimizer are not modelled.
+- The earned-income deductibility test is not enforced; traditional IRA rows are
+  always deductible when funded.
+- Legacy multi-job plans can differ from old per-job deferral economics as noted
+  above; inactive jobs are excluded from the monthly earning-job denominator but
+  no per-job association is recreated.
+- Savings rows continue to request their flat monthly amount through retirement
+  when surplus is available; there is no retirement/accumulation cutoff.
+- Payroll gross clamping plus full-gross FICA/Medicare can make `net_cashflow`
+  negative at high deferral; portfolio drawdown covers it.

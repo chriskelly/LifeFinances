@@ -67,7 +67,7 @@ explain route and are omitted here.
 | `num_runs` | Monte Carlo run count. |
 | `percentiles` | Configured percentile values, ascending. |
 | `start_month` | `[year, month]` of month 0. |
-| `num_runs_insufficient` | How many runs had a month where requested withdrawals exceeded savings plus that month's income, and withdrawals were clamped to what was available. |
+| `num_runs_insufficient` | How many runs had a month where requested withdrawals exceeded savings plus that month's income and actual contributions, and withdrawals were clamped to what was available. |
 | `resolved_assumptions.annual_inflation` | Annual inflation rate used for the whole horizon. |
 | `resolved_assumptions.annual_stock_return` | Expected annual stock return used for planning. |
 | `resolved_assumptions.annual_bond_return` | Expected annual bond return used for planning. |
@@ -106,21 +106,22 @@ and `max`; a zero-month horizon omits them. Omitted together, the parameters
 leave the payload unchanged.
 
 `net_income_*` are per-month income **flows**; `income_npv` and the `wealth_*`
-series are present **values** of future income. The four `net_income_<source>`
-fields sum to `net_income_total` in months with positive gross income; in a month
-with no gross income the split is zero and any residual tax is not attributed to
-a source.
+series are present **values** of future inflows. `net_income_total` is
+`income_real + total_contributions` (total post-tax inflow before contribution
+routing); the four `net_income_<source>` fields sum to it in months with
+positive gross income, and in a month with no gross income the split is zero
+and any residual tax is not attributed to a source.
 
 | Name | Meaning |
 | --- | --- |
 | `legacy_stock_allocation` | Merton stock weight for the legacy goal. One value for the whole horizon. Always returned; not a `fields` token. |
 | `rra_by_month` | Relative risk aversion. Infinity is stored as `1e300`. |
 | `stock_allocation_total_portfolio` | Merton stock weight of total wealth. |
-| `scheduled_wealth` | Expected-path wealth that discretionary and legacy spending are scaled against. Savings, plus the present value of future income, plus the current month's income, before this month's withdrawals. |
+| `scheduled_wealth` | Expected-path wealth that discretionary and legacy spending are scaled against. Savings, plus the present value of future spendable income and contributions, plus the current month's income and actual contributions, before this month's withdrawals. |
 | `elasticity_discretionary` | Coefficient in the discretionary spending scale `max(0, (wealth / scheduled_wealth - 1) * elasticity + 1)`. On the expected path, wealth equals scheduled wealth, so the scale is 1. The coefficient itself varies by month. |
 | `elasticity_legacy` | Same coefficient for the legacy goal. |
 | `savings_balance` | Post-withdrawal savings on the expected path, floored away from zero for allocation math. Month 0 differs from series `balance_start`, which is the balance before that month's income and withdrawals. |
-| `income_npv` | Present value of future income, excluding the current month. |
+| `income_npv` | Present value of future spendable income plus future contributions, excluding the current month. Public diagnostics keep this combined future-inflow total. |
 | `wealth_base` | `savings_balance` plus `income_npv`. |
 | `essential_reserve` | Present value set aside for remaining essential spending, excluding the current month. |
 | `discretionary_reserve` | Present value set aside for remaining discretionary spending, excluding the current month. |
@@ -130,7 +131,7 @@ a source.
 | `general_pool` | Wealth left for general spending after essential, discretionary, and legacy reserves are carved out. |
 | `stocks_target` | Dollar amount of stocks implied by the discretionary, legacy, and general pools. |
 | `expected_savings_stock_fraction` | `stocks_target / savings_balance`, clamped to the range 0 through 1. |
-| `net_income_total` | Post-tax (net) income for the month, in real dollars. A **monthly flow**, not a present value. |
+| `net_income_total` | Post-tax inflow for the month, in real dollars: `income_real + total_contributions`. A **monthly flow**, not a present value. |
 | `net_income_job` | Job portion of `net_income_total` for the month. |
 | `net_income_social_security` | Social Security portion of `net_income_total` for the month. |
 | `net_income_pension` | Pension portion of `net_income_total` for the month. |
