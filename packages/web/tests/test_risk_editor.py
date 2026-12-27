@@ -14,6 +14,8 @@ from web.simulation_cache import fingerprint_plan
 
 from web import forms
 
+from .section_helpers import details_block
+
 
 def _risk_form_data(
     *,
@@ -213,6 +215,51 @@ def test_editor_risk_get_shows_selected_tilt_value(
     assert f">{format_percent(tilt)}</output>" in body
 
 
+def test_editor_risk_help_tooltips_include_direction_guidance(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_RISK}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    expected = {
+        "Base Risk tolerance": (
+            "How much investment risk you are willing to take at age 20. Moving "
+            "lower (toward Conservative) shifts the portfolio toward bonds and "
+            "steadier spending; moving higher (toward Aggressive) shifts toward "
+            "stocks and larger swings."
+        ),
+        "Additional annual spending tilt": (
+            "Extra annual growth added to planned general spending. Positive "
+            "values shift spending toward later years; negative values shift it "
+            "toward earlier years."
+        ),
+        "Risk tolerance decrease by max age": (
+            "How much risk tolerance decreases between age 20 and the plan's max "
+            "age. Higher values shift the portfolio toward bonds faster as you "
+            "age; 0 keeps risk tolerance flat."
+        ),
+        "Legacy risk tolerance delta from age 20": (
+            "Adjusts risk tolerance for the legacy target (money left at the end) "
+            "relative to age 20. Higher values take more stock risk for the "
+            "legacy goal; lower values take less. It does not change ordinary "
+            "spending."
+        ),
+        "Preference for the future": (
+            "Higher values shift spending toward later years (more "
+            "future-oriented); lower or negative values favor spending sooner. "
+            "The underlying time preference rate is the negative of this value."
+        ),
+    }
+    for label, copy in expected.items():
+        assert f'aria-label="Help for {label}"' in body
+        assert copy in body
+    assert body.count('<p class="field-help">') == 1
+    assert "<span>Conservative</span>" in body
+    assert "<span>Moderate</span>" in body
+    assert "<span>Aggressive</span>" in body
+
+
 def test_editor_risk_labels_time_preference_as_preference_for_the_future(
     client: TestClient, plan_id: int
 ) -> None:
@@ -372,9 +419,7 @@ def test_editor_risk_get_advanced_details_contains_field_names(
     body = unescape(response.text)
 
     assert response.status_code == 200
-    details_start = body.index('<details class="editor-subsection">')
-    details_end = body.index("</details>", details_start)
-    details = body[details_start:details_end]
+    details = details_block(body, '<details class="editor-subsection">')
     assert "Advanced risk settings" in details
     assert f'name="{forms.DELTA_AT_MAX_AGE}"' in details
     assert f'name="{forms.LEGACY_DELTA_FROM_AT_20}"' in details

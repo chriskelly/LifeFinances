@@ -1,3 +1,4 @@
+{% import "_field_help.html" as field_help %}
 {% import "_stream_row.html" as streams %}
 {% set people = forms.people_choices(plan) %}
 
@@ -14,16 +15,18 @@
     <h3>Discretionary</h3>
     {{ streams.stream_rows(forms.DISCRETIONARY_PREFIX, plan.extra_discretionary_spending, people, empty_label="Untitled discretionary spending", add_label="Add discretionary spending") }}
 
-    <label>
-      Legacy target
-      <input
-        type="text"
-        inputmode="decimal"
-        class="currency-input"
-        name="{{ forms.LEGACY_TARGET }}"
-        value="{{ plan.legacy_target|usd }}"
-      >
-    </label>
-    <p class="field-help">{{ forms.LEGACY_TARGET_HELP }}</p>
+    <div class="field-with-help">
+      <label>
+        Legacy target
+        <input
+          type="text"
+          inputmode="decimal"
+          class="currency-input"
+          name="{{ forms.LEGACY_TARGET }}"
+          value="{{ plan.legacy_target|usd }}"
+        >
+      </label>
+      {{ field_help.help("Legacy target", editor_help.LEGACY_TARGET_HELP) }}
+    </div>
   </form>
 </details>

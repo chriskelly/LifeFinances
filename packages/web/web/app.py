@@ -25,6 +25,7 @@ from web import (
     boundaries,
     charts,
     currency,
+    editor_help,
     forms,
     percent,
     resolved_assumptions,
@@ -98,6 +99,7 @@ templates.env.globals["routes"] = routes
 templates.env.globals["theme"] = theme
 templates.env.globals["sections"] = sections
 templates.env.globals["forms"] = forms
+templates.env.globals["editor_help"] = editor_help
 templates.env.globals["boundaries"] = boundaries
 templates.env.globals["spending_summary"] = spending_summary
 templates.env.globals["resolved_assumptions"] = resolved_assumptions

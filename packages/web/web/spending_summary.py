@@ -20,8 +20,8 @@ INITIAL_SPENDING_TOOLTIP = (
 )
 LOWEST_PERCENTILE_YEAR_LABEL = "Lowest-percentile year"
 LOWEST_PERCENTILE_YEAR_TOOLTIP = (
-    "The configured lowest percentile of each run's worst complete 12-month "
-    "average. Partial windows at the start of the horizon are ignored."
+    "The worst complete 12-month average of each run's configured lowest "
+    "percentile. Partial windows at the start of the horizon are ignored."
 )
 MEDIAN_FINAL_YEAR_LABEL = "Median final year"
 MEDIAN_FINAL_YEAR_TOOLTIP = (

@@ -24,3 +24,13 @@ def assert_section_closed(body: str, section_id: str) -> None:
     assert not _has_open_attribute(details_open_tag(body, section_id)), (
         f"{section_id} should be closed"
     )
+
+
+def details_block(body: str, opening_marker: str) -> str:
+    start = body.index(opening_marker)
+    depth = 0
+    for match in re.finditer(r"<details\b|</details>", body[start:]):
+        depth += 1 if match.group(0) == "<details" else -1
+        if depth == 0:
+            return body[start : start + match.end()]
+    raise AssertionError(f"unclosed details block starting {opening_marker!r}")

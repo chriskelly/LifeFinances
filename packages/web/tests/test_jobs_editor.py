@@ -1,4 +1,6 @@
+import re
 from decimal import Decimal
+from html import unescape
 
 from core.job import AgeFactor, FormulaPension, Job, SabbaticalWindow
 from core.repository import PlanRepository
@@ -273,6 +275,78 @@ def test_patch_jobs_rejects_pension_without_a_job_end(
     after = repo.get_by_id(plan_id)
     assert after is not None
     assert after.household.person1.jobs == []
+
+
+def test_editor_jobs_help_tooltips_and_pension_link(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_JOBS}?plan={plan_id}")
+    body = unescape(response.text)
+
+    assert response.status_code == 200
+    expected_copy = (
+        "Gross annual pay in today's dollars before tax-deferred contributions "
+        "and taxes. It grows by the annual raise while the job is active.",
+        "Annual pre-tax deferral from this job, such as trad 401(k) or 403(b) "
+        "contributions. Lowers taxable job income and cannot exceed annual income.",
+        "Expected annual raise above inflation while this job is active. Enter "
+        "0% for flat real pay.",
+        "Whether this job's earnings count toward Social Security benefits and "
+        "the Social Security wage base. Uncheck for work not covered by Social "
+        "Security.",
+        "Optional pension formula for this job. CalSTRS 2% at 62 uses "
+        "California's statutory age factors; other pension types are not editable "
+        "yet.",
+        "Share of the job's pay that continues during the sabbatical (100% = "
+        "fully paid leave, 0% = unpaid leave). It also reduces pension service "
+        "credit by the unpaid share.",
+        "Date pension service credit begins. Credit runs from this date to the "
+        "job's end, minus unpaid sabbatical time.",
+        "Age or date when the pension benefit starts. The age at claim selects "
+        "the age factor for defined-benefit formulas.",
+        "Number of months of final salary averaged to set final compensation for "
+        "the pension formula. CalSTRS uses 36 months.",
+        "How much you trust the pension (100% = full calculated benefit). Scales "
+        "your benefit by this amount. Lower it to stress-test pension funding "
+        "risk.",
+        "Annual increase above inflation in the pension benefit after payments "
+        "start. Enter 0% for a benefit that only increases by inflation.",
+    )
+    for label in (
+        "Annual income",
+        "Annual tax-deferred",
+        "Annual raise (above inflation)",
+        "Social Security eligible",
+        "Remaining fraction",
+        forms.PENSION_LABEL,
+        "Service start",
+        "Claim",
+        "Averaging months",
+        "Trust factor",
+        "Benefit real growth",
+    ):
+        assert f'aria-label="Help for {label}"' in body
+    for copy in expected_copy:
+        assert copy in body
+
+    link_token = f'href="{forms.PENSION_REQUEST_ISSUE_URL}"'
+    assert link_token in body
+    assert body.count(f'aria-label="Help for {forms.PENSION_LABEL}"') == body.count(
+        link_token
+    )
+    for match in re.finditer(re.escape(link_token), body):
+        tip_start = body.rindex('<details class="help-tip"', 0, match.start())
+        bubble_start = body.index('<div class="help-tip-bubble">', tip_start)
+        details_end = body.index("</details>", tip_start)
+        assert tip_start < bubble_start < match.start() < details_end
+        link = body[match.start() : details_end]
+        assert forms.PENSION_REQUEST_LINK_TEXT in link
+        assert forms.PENSION_REQUEST_LINK_TITLE in link
+        assert 'target="_blank"' in link
+        assert 'rel="noopener"' in link
+
+    for exempt in ("Label", "Start", "End"):
+        assert f'aria-label="Help for {exempt}"' not in body
 
 
 def test_editor_jobs_pension_dropdown_defaults_to_none(

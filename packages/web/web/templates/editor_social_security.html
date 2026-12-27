@@ -1,3 +1,4 @@
+{% import "_field_help.html" as field_help %}
 {% set people = forms.people_choices(plan) %}
 <details class="editor-section" id="editor-social-security"{% if ss_error or section_open %} open{% endif %}>
   <summary class="editor-section-summary"><h2>{{ sections.SOCIAL_SECURITY_TITLE }}</h2></summary>
@@ -10,9 +11,12 @@
       hx-trigger="input changed delay:750ms"
       hx-swap="none"
     >
-      <label>Claim age (years)
-        <input type="number" name="{{ forms.CLAIM_AGE_YEARS }}" value="{{ person.social_security.claim_age_months // 12 }}">
-      </label>
+      <div class="field-with-help">
+        <label>Claim age (years)
+          <input type="number" name="{{ forms.CLAIM_AGE_YEARS }}" value="{{ person.social_security.claim_age_months // 12 }}">
+        </label>
+        {{ field_help.help("Claim age (years)", editor_help.CLAIM_AGE_YEARS_HELP) }}
+      </div>
       <label>+ months
         <input type="number" min="0" max="11" name="{{ forms.CLAIM_AGE_MONTHS }}" value="{{ person.social_security.claim_age_months % 12 }}">
       </label>
@@ -23,9 +27,12 @@
       hx-swap="outerHTML"
       hx-encoding="multipart/form-data"
     >
-      <label>Upload ss.gov statement XML
-        <input type="file" name="{{ forms.SS_EARNINGS_FILE }}" accept=".xml,text/xml,application/xml">
-      </label>
+      <div class="field-with-help">
+        <label>Upload ss.gov statement XML
+          <input type="file" name="{{ forms.SS_EARNINGS_FILE }}" accept=".xml,text/xml,application/xml">
+        </label>
+        {{ field_help.help("Upload ss.gov statement XML", editor_help.SS_STATEMENT_UPLOAD_HELP) }}
+      </div>
       <button type="submit">Import earnings</button>
     </form>
     {% set record = person.social_security.earnings_record %}

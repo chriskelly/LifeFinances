@@ -35,7 +35,7 @@ from domain.statutory.taxes import STATE_BRACKETS
 from pydantic import BaseModel
 from starlette.datastructures import FormData
 
-from web import boundaries
+from web import boundaries, editor_help
 from web.currency import format_usd, parse_usd
 from web.percent import parse_percent
 
@@ -44,11 +44,8 @@ STREAMS_PREFIX = "streams"
 ESSENTIAL_PREFIX = "essential"
 DISCRETIONARY_PREFIX = "discretionary"
 LEGACY_TARGET = "legacy_target"
-LEGACY_TARGET_HELP = "Target at the plan horizon, in today's dollars."
-PREFERENCE_FOR_THE_FUTURE_HELP = (
-    "Higher values shift spending toward later years. The underlying "
-    "time preference rate is the negative of this value."
-)
+LEGACY_TARGET_HELP = editor_help.LEGACY_TARGET_HELP
+PREFERENCE_FOR_THE_FUTURE_HELP = editor_help.PREFERENCE_FOR_THE_FUTURE_HELP
 RISK_TOLERANCE_AT_20 = "risk_tolerance_at_20"
 DELTA_AT_MAX_AGE = "delta_at_max_age"
 LEGACY_DELTA_FROM_AT_20 = "legacy_delta_from_at_20"
@@ -71,10 +68,7 @@ STAGGER_RUN_STARTS = "stagger_run_starts"
 SAMPLING_SEED = "seed"
 PERCENTILES = "percentiles"
 SUMMARY_SPENDING_THRESHOLD = "summary_spending_threshold"
-PERCENTILES_WEALTH_MAPPING_HELP = (
-    "Wealth composition Low, Middle, and High use the first, middle, "
-    "and last configured percentiles."
-)
+PERCENTILES_WEALTH_MAPPING_HELP = editor_help.PERCENTILES_WEALTH_MAPPING_HELP
 FIXED_EQUITY_PREMIUM_FORM_DEFAULT = Decimal("0.03")
 CUSTOM_STOCKS_BASE_FORM_DEFAULT: StockPresetBase = "regression_prediction"
 CUSTOM_BONDS_BASE_FORM_DEFAULT: BondPresetBase = "twenty_year_tips_yield"

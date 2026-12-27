@@ -40,6 +40,24 @@ resize only; skip a `#results-chart` that is not yet a `js-plotly-plot`. The
 future chat pane adds a mirrored rail on the right; editor section markup does
 not change.
 
+## Editor input help tooltips
+
+Every input in an editor section has a help tooltip beside its label, rendered
+with the `_field_help.html` macro inside a `.field-with-help` wrapper. The
+trigger is a native `<details class="help-tip">` / `<summary
+class="help-tip-toggle">` disclosure; `../web/static/editor_help.js` positions
+the fixed bubble inside the viewport, repositions it on scroll/resize, opens on
+hover/focus, pins or toggles on click, closes on outside click, and returns
+focus on Escape. Only one bubble stays open. Copy lives in
+`../web/editor_help.py` as plain-text constants with separate URL constants;
+templates render links through the macro's `link()` helper. CSS resets Pico's
+global `details summary` chevron and open-state margin rules for `.help-tip`.
+
+The explicit exceptions are Household: Month of Birth, Filing Status; Jobs:
+Label, Start, End (including sabbatical Start/End); Social Security: + months;
+Manual income: Label, Start, End; Spending goals: Label, Start, End. Every new
+editor input needs a help tooltip unless it is added to this exception list.
+
 ### Collapsible list rows
 
 Repeated items in Jobs, Spending goals, and Manual income are native
@@ -116,10 +134,10 @@ median final year) and the threshold odds (the form, then the share of runs and
 months below it). A blank threshold shows the input plus a muted prompt.
 
 Labels and tooltip copy come from `../web/spending_summary.py` constants, so the
-screen and the explain JSON share one source. Each label is a
-`tabindex="0"` trigger for a CSS bubble (`.metric-help-bubble`) revealed on
-`:hover` and `:focus-visible`, so it works without a mouse; the bubble is
-anchored below the label, not over the `?` marker.
+screen and the explain JSON share one source. Each metric label and the
+threshold field use the shared `_field_help.html` disclosure and styles, with
+the fixed bubble positioned inside the viewport and opened by hover, focus, or
+click.
 
 The form `hx-post`s `POST /results/summary-threshold?plan={id}` and swaps the
 partial into `#spending-summary` (innerHTML). The route returns the partial only

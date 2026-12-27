@@ -1,3 +1,4 @@
+{% import "_field_help.html" as field_help %}
 <details class="editor-section" id="editor-settings">
   <summary class="editor-section-summary"><h2>{{ sections.SETTINGS_TITLE }}</h2></summary>
   <form
@@ -9,16 +10,21 @@
       Optional local-only API keys for live market data. Keys are stored in your
       gitignored SQLite database and are never included in plan data.
     </p>
-    <label>
-      FRED API key
-      <input
-        type="password"
-        name="{{ forms.FRED_API_KEY }}"
-        value=""
-        placeholder="{% if settings.fred_api_key %}FRED API key is set{% else %}Paste FRED API key{% endif %}"
-        autocomplete="off"
-      >
-    </label>
+    <div class="field-with-help">
+      <label>
+        FRED API key
+        <input
+          type="password"
+          name="{{ forms.FRED_API_KEY }}"
+          value=""
+          placeholder="{% if settings.fred_api_key %}FRED API key is set{% else %}Paste FRED API key{% endif %}"
+          autocomplete="off"
+        >
+      </label>
+      {% call field_help.help("FRED API key") %}
+      <p>{{ editor_help.FRED_API_KEY_HELP }}{{ field_help.link(editor_help.FRED_API_KEY_URL) }}</p>
+      {% endcall %}
+    </div>
   </form>
   {% if settings.fred_api_key %}
   <form
@@ -35,16 +41,21 @@
     hx-trigger="input changed delay:750ms"
     hx-swap="none"
   >
-    <label>
-      EOD API key
-      <input
-        type="password"
-        name="{{ forms.EOD_API_KEY }}"
-        value=""
-        placeholder="{% if settings.eod_api_key %}{{ sections.EOD_API_KEY_SET_PLACEHOLDER }}{% else %}Paste EOD API key{% endif %}"
-        autocomplete="off"
-      >
-    </label>
+    <div class="field-with-help">
+      <label>
+        EOD API key
+        <input
+          type="password"
+          name="{{ forms.EOD_API_KEY }}"
+          value=""
+          placeholder="{% if settings.eod_api_key %}{{ sections.EOD_API_KEY_SET_PLACEHOLDER }}{% else %}Paste EOD API key{% endif %}"
+          autocomplete="off"
+        >
+      </label>
+      {% call field_help.help("EOD API key") %}
+      <p>{{ editor_help.EOD_API_KEY_HELP }}{{ field_help.link(editor_help.EOD_API_KEY_URL) }}</p>
+      {% endcall %}
+    </div>
   </form>
   {% if settings.eod_api_key %}
   <form
