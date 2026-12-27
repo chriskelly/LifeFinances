@@ -50,7 +50,7 @@ computed-style checklist below remain manual.
 - Toggle the pane rail and confirm the Plotly chart resizes; corrupt
   `lifeFinances.panes` and confirm the editor falls back to visible.
 - Open an existing or cloned job row and confirm Label → Start → End → Annual
-  income → Annual tax-deferred → Annual raise → Social Security eligible →
-  Pension → pension fields → Sabbaticals order, with sabbaticals unindented.
+  income → Annual raise → Social Security eligible → Pension → pension fields →
+  Sabbaticals order, with sabbaticals unindented.
 - Confirm the Social Security claim-age years and months inputs share one row
   above the `.field-row` minimum width and reflow without clipping below it.
