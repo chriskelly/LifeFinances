@@ -12,12 +12,12 @@ Real monthly dollars, except `savings_stock_allocation`, which is a fraction of
 savings. Month 0 is the summary `start_month`. `balance_start`, the three
 withdrawal series, and `savings_stock_allocation` are Monte Carlo
 percentile-major: omit `percentile` to get every configured percentile in one
-response. The four `wealth_*` series have no percentile axis.
+response. The `wealth_*` and contribution-total series have no percentile axis.
 
 The envelope is `plan_id`, `name`, `series`, `month`, an optional
 `month_from`/`month_to` pair, `labels`, and `rows`. `month_from` and `month_to`
 are absent when no range is used, never `null`. Each row is
-`{percentile, values}`; the four `wealth_*` series return one row with
+`{percentile, values}`; fixed-path horizon series return one row with
 `percentile: null`. `labels` holds one ISO `YYYY-MM` calendar month per returned
 month, aligned with every row's `values`, so `labels[i]` names `values[i]`; it is
 derived from `start_month` and sliced with the requested months. `month=<int>` is
@@ -51,6 +51,9 @@ parameters leaves the payload unchanged apart from `labels`.
 | `wealth_social_security` | Same present-value definition, for Social Security. |
 | `wealth_pension` | Same present-value definition, for pension income. |
 | `wealth_manual` | Same present-value definition, for manual income streams. |
+| `total_contributions` | Actual contributions (payroll plus savings) added to the balance that month, in real dollars. One fixed path shared by every run. |
+| `total_payroll_requested` | Total payroll contribution amounts requested that month before the per-owner gross clamp. One fixed path shared by every run. |
+| `total_payroll_actual` | Total payroll contribution amounts actually funded that month after the per-owner gross clamp. One fixed path shared by every run. |
 
 ## Summary
 

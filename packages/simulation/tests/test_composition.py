@@ -3,6 +3,8 @@ from decimal import Decimal
 
 import numpy as np
 import pytest
+from core.accounts import Account
+from core.contributions import Contribution
 from core.defaults import default_plan
 from core.job import Job
 from core.models import Household, PersonHousehold, Plan, Portfolio
@@ -308,7 +310,63 @@ def test_wealth_bands_reconcile_with_preprocess_income_npv(manual_is_nominal):
     assert np.any(positive_gross), "fixture must include positive-gross months"
 
     wealth_total = wealth.job + wealth.social_security + wealth.pension + wealth.manual
-    expected = processed.npv_income_without_current + processed.income_real
+    expected = (
+        processed.npv_income_without_current
+        + processed.npv_contributions_without_current
+        + processed.income_real
+        + processed.total_contributions
+    )
+    np.testing.assert_allclose(wealth_total[positive_gross], expected[positive_gross])
+
+
+def _plan_with_payroll_contribution() -> Plan:
+    base = _plan_with_job_income()
+    return Plan(
+        name=base.name,
+        household=base.household,
+        portfolio=Portfolio(
+            current_savings_balance=base.portfolio.current_savings_balance,
+            accounts=[
+                Account(
+                    account_type="traditional_401k",
+                    owner="person1",
+                    balance=Decimal(0),
+                    basis=Decimal(0),
+                )
+            ],
+            contributions=[
+                Contribution(
+                    annual_amount=Decimal("12_000"),
+                    destination_type="traditional_401k",
+                    owner="person1",
+                    funding="payroll",
+                )
+            ],
+        ),
+    )
+
+
+def test_wealth_bands_reconcile_with_positive_contributions() -> None:
+    today = date(2026, 1, 1)
+    processed = preprocess(_plan_with_payroll_contribution(), today=today)
+    wealth = _wealth_from_processed(processed)
+
+    assert processed.total_contributions[0] > 0.0
+    assert processed.npv_contributions_without_current[0] > 0.0
+    total_gross = (
+        processed.gross_job
+        + processed.gross_social_security
+        + processed.gross_pension
+        + processed.gross_manual
+    )
+    positive_gross = total_gross > 0.0
+    wealth_total = wealth.job + wealth.social_security + wealth.pension + wealth.manual
+    expected = (
+        processed.npv_income_without_current
+        + processed.npv_contributions_without_current
+        + processed.income_real
+        + processed.total_contributions
+    )
     np.testing.assert_allclose(wealth_total[positive_gross], expected[positive_gross])
 
 
@@ -318,7 +376,12 @@ def test_month_zero_stack_matches_total_portfolio_wealth():
     processed = preprocess(_plan_with_job_income(), today=today)
     wealth = _wealth_from_processed(processed)
 
-    income_wealth_0 = processed.npv_income_without_current[0] + processed.income_real[0]
+    income_wealth_0 = (
+        processed.npv_income_without_current[0]
+        + processed.npv_contributions_without_current[0]
+        + processed.income_real[0]
+        + processed.total_contributions[0]
+    )
     stacked_0 = (
         processed.starting_balance
         + wealth.job[0]

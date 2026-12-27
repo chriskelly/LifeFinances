@@ -13,6 +13,8 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import numpy as np
+from core.accounts import AccountType, Owner
+from core.contributions import FundingSource
 from core.models import PersonHousehold, Plan
 from core.streams import TimedStream
 from core.timeline import Timeline, person_end_date, project_stream
@@ -28,10 +30,24 @@ from simulation.risk import legacy_rra, rra_by_month
 
 
 @dataclass(frozen=True)
+class ProcessedContributionSeries:
+    row_index: int
+    owner: Owner
+    funding: FundingSource
+    destination_type: AccountType
+    requested: np.ndarray
+    actual: np.ndarray
+
+
+@dataclass(frozen=True)
 class ProcessedPlan:
     months: int
     starting_balance: float
     income_real: np.ndarray
+    total_contributions: np.ndarray
+    total_payroll_requested: np.ndarray
+    total_payroll_actual: np.ndarray
+    contributions: tuple[ProcessedContributionSeries, ...]
     essential_real: np.ndarray
     discretionary_real: np.ndarray
     rra: np.ndarray
@@ -39,6 +55,7 @@ class ProcessedPlan:
     legacy_stock_allocation: float
     spending_tilt: np.ndarray
     npv_income_without_current: np.ndarray
+    npv_contributions_without_current: np.ndarray
     npv_essential_without_current: np.ndarray
     npv_discretionary_without_current: np.ndarray
     legacy_npv: np.ndarray
@@ -127,6 +144,22 @@ def preprocess(
     deflator = (1.0 + inflation.monthly) ** np.arange(months, dtype=np.float64)
     net_cashflow = _decimal_series_to_float64(cashflows.net_cashflow)
     gross_manual = _decimal_series_to_float64(cashflows.gross_manual)
+    total_contributions = _decimal_series_to_float64(cashflows.total_contributions)
+    total_payroll_requested = _decimal_series_to_float64(
+        cashflows.total_payroll_requested
+    )
+    total_payroll_actual = _decimal_series_to_float64(cashflows.total_payroll_actual)
+    contributions = tuple(
+        ProcessedContributionSeries(
+            row_index=series.row_index,
+            owner=series.owner,
+            funding=series.funding,
+            destination_type=series.destination_type,
+            requested=_decimal_series_to_float64(series.requested),
+            actual=_decimal_series_to_float64(series.actual),
+        )
+        for series in cashflows.contributions
+    )
     manual_gross_real = _sum_streams_real(
         plan.manual_income_streams, timeline, deflator=deflator
     )
@@ -197,6 +230,10 @@ def preprocess(
         essential_real, one_over_1_plus_r=one_over_1p_bonds
     )
     npv_income = income_including - income_real
+    contributions_including = backward_npv_including_current(
+        total_contributions, one_over_1_plus_r=one_over_1p_bonds
+    )
+    npv_contributions = contributions_including - total_contributions
     npv_essential = essential_including - essential_real
     npv_discretionary = np.zeros(months, dtype=np.float64)
     cumulative = np.zeros(months, dtype=np.float64)
@@ -233,6 +270,10 @@ def preprocess(
         months=months,
         starting_balance=float(plan.portfolio.current_savings_balance),
         income_real=income_real,
+        total_contributions=total_contributions,
+        total_payroll_requested=total_payroll_requested,
+        total_payroll_actual=total_payroll_actual,
+        contributions=contributions,
         essential_real=essential_real,
         discretionary_real=discretionary_real,
         rra=rra,
@@ -240,6 +281,7 @@ def preprocess(
         legacy_stock_allocation=legacy_alloc,
         spending_tilt=spending_tilt,
         npv_income_without_current=npv_income,
+        npv_contributions_without_current=npv_contributions,
         npv_essential_without_current=npv_essential,
         npv_discretionary_without_current=npv_discretionary,
         legacy_npv=legacy_npv,

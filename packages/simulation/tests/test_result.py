@@ -4,7 +4,9 @@ import numpy as np
 from simulation.diagnostics import empty_diagnostics
 from simulation.result import (
     ANALYSIS_ARRAY_FIELDS,
+    HORIZON_ARRAY_FIELDS,
     PUBLIC_ARRAY_FIELDS,
+    ContributionSeriesResult,
     RawSimulationResult,
     ResolvedAssumptions,
     SimulationResult,
@@ -124,6 +126,10 @@ def _make_public_result(*, balance_start: np.ndarray) -> SimulationResult:
         wealth_social_security=wealth.copy(),
         wealth_pension=wealth.copy(),
         wealth_manual=wealth.copy(),
+        contributions=(),
+        total_contributions=wealth.copy(),
+        total_payroll_requested=wealth.copy(),
+        total_payroll_actual=wealth.copy(),
         num_runs_insufficient=0,
         diagnostics=empty_diagnostics(months=months),
         resolved_assumptions=_resolved_assumptions(),
@@ -184,3 +190,70 @@ def test_every_ndarray_field_is_in_a_comparison_tuple() -> None:
     }
 
     assert ndarray_fields <= set(PUBLIC_ARRAY_FIELDS) | set(ANALYSIS_ARRAY_FIELDS)
+
+
+def test_contribution_series_result_equality_compares_arrays() -> None:
+    requested = np.array([10.0, 20.0], dtype=np.float64)
+    actual = np.array([5.0, 15.0], dtype=np.float64)
+    first = ContributionSeriesResult(
+        row_index=0,
+        owner="person1",
+        funding="payroll",
+        destination_type="traditional_401k",
+        requested=requested,
+        actual=actual,
+    )
+    same = ContributionSeriesResult(
+        row_index=0,
+        owner="person1",
+        funding="payroll",
+        destination_type="traditional_401k",
+        requested=requested.copy(),
+        actual=actual.copy(),
+    )
+    changed = same.model_copy(
+        update={"actual": np.array([5.0, 16.0], dtype=np.float64)}
+    )
+
+    assert first == same
+    assert first != changed
+    assert first != "not a contribution series"
+
+
+def test_public_result_equality_compares_contribution_fields() -> None:
+    balance_start = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    first = _make_public_result(balance_start=balance_start)
+    series = ContributionSeriesResult(
+        row_index=0,
+        owner="person1",
+        funding="payroll",
+        destination_type="traditional_401k",
+        requested=np.array([10.0, 20.0], dtype=np.float64),
+        actual=np.array([10.0, 20.0], dtype=np.float64),
+    )
+    with_contributions = first.model_copy(
+        update={
+            "contributions": (series,),
+            "total_contributions": np.array([10.0, 20.0], dtype=np.float64),
+            "total_payroll_requested": np.array([10.0, 20.0], dtype=np.float64),
+            "total_payroll_actual": np.array([10.0, 20.0], dtype=np.float64),
+        }
+    )
+    changed_totals = with_contributions.model_copy(
+        update={
+            "total_contributions": np.array([10.0, 21.0], dtype=np.float64),
+        }
+    )
+
+    assert first != with_contributions
+    assert with_contributions != changed_totals
+
+
+def test_contribution_totals_are_horizon_public_fields() -> None:
+    for name in (
+        "total_contributions",
+        "total_payroll_requested",
+        "total_payroll_actual",
+    ):
+        assert name in HORIZON_ARRAY_FIELDS
+        assert name in PUBLIC_ARRAY_FIELDS

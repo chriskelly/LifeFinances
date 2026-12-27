@@ -69,6 +69,10 @@ def sample_simulation_result() -> SimulationResult:
         wealth_social_security=horizon_values + 10.0,
         wealth_pension=horizon_values + 20.0,
         wealth_manual=horizon_values + 30.0,
+        contributions=(),
+        total_contributions=horizon_values + 40.0,
+        total_payroll_requested=horizon_values + 50.0,
+        total_payroll_actual=horizon_values + 60.0,
         num_runs_insufficient=7,
         diagnostics=diagnostics,
         resolved_assumptions=ResolvedAssumptions(

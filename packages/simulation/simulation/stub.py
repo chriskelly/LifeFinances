@@ -74,4 +74,5 @@ def run_simulation(
         composition=composition,
         start_month=(today.year, today.month),
         resolved_assumptions=resolved_assumptions,
+        processed=processed,
     )

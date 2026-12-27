@@ -38,7 +38,8 @@ rules in `packages/web/docs/json-payloads.md` (Diagnostics).
 ## Series selection
 
 Monte Carlo spending and allocation series are percentile-major;
-`wealth_job`, `wealth_social_security`, `wealth_pension`, and `wealth_manual`
+`wealth_job`, `wealth_social_security`, `wealth_pension`, `wealth_manual`,
+`total_contributions`, `total_payroll_requested`, and `total_payroll_actual`
 accept no `percentile` (`percentile_not_applicable`). `month_from`/`month_to`
 are resolved by `require_month_range`; a conflict with `month` or an inverted
 range fails in `require_series_month_selection` before the simulation runs.

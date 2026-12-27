@@ -407,3 +407,28 @@ def test_build_diagnostics_net_income_fields_handle_empty_horizon() -> None:
         series = getattr(diagnostics, field)
         assert series.shape == (months,)
         assert series.dtype == np.float64
+
+
+def test_build_diagnostics_net_income_total_includes_contributions() -> None:
+    months = 2
+    gross_job = np.array([150.0, 0.0], dtype=np.float64)
+    taxes = np.array([-25.0, 0.0], dtype=np.float64)
+    income_real = np.array([100.0, 0.0], dtype=np.float64)
+    total_contributions = np.array([25.0, 0.0], dtype=np.float64)
+    processed = replace(
+        _flat_processed(months, starting_balance=1_000.0),
+        income_real=income_real,
+        total_contributions=total_contributions,
+        gross_job=gross_job,
+        taxes=taxes,
+    )
+
+    diagnostics = _built_diagnostics(processed)
+
+    np.testing.assert_allclose(
+        diagnostics.net_income_total, income_real + total_contributions
+    )
+    np.testing.assert_allclose(
+        diagnostics.net_income_job, np.array([125.0, 0.0], dtype=np.float64)
+    )
+    np.testing.assert_allclose(diagnostics.net_income_total, diagnostics.net_income_job)
