@@ -1,6 +1,6 @@
 from playwright.sync_api import Page, expect
 
-from browser_tests.support import open_section
+from browser_tests.support import add_row, open_section
 
 
 def _help(page: Page, section: str, label: str):
@@ -243,6 +243,67 @@ def test_opening_help_does_not_shift_editor_or_results_layout(
     )
     assert after_metric_boxes == before_metric_boxes
     assert after_results == before_results
+
+
+def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
+    open_section(page=editor_page, section="#editor-jobs")
+    jobs = editor_page.locator("#editor-jobs .rows[data-prefix='jobs']").first
+    row = add_row(container=jobs, add_label="Add job")
+
+    annual_help = row.locator(
+        "details.help-tip:has(> summary[aria-label='Help for Annual income'])"
+    )
+    annual_bubble = annual_help.locator(".help-tip-bubble")
+    annual_help.locator("> summary").click()
+    expect(annual_bubble).to_be_visible()
+    box = annual_bubble.bounding_box()
+    assert box is not None
+    viewport = editor_page.viewport_size
+    assert viewport is not None
+    assert box["x"] >= 0 and box["x"] + box["width"] <= viewport["width"]
+    annual_help.locator("> summary").click()
+    expect(annual_bubble).to_be_hidden()
+
+    labels = row.locator("label")
+    before_boxes = [labels.nth(i).bounding_box() for i in range(labels.count())]
+    eligible_help = row.locator(
+        "details.help-tip:has(> summary[aria-label='Help for Social Security eligible'])"
+    )
+    eligible_button = eligible_help.locator("> summary")
+    eligible_button.click()
+    expect(eligible_help.locator(".help-tip-bubble")).to_be_visible()
+    eligible_box = eligible_button.bounding_box()
+    checkbox_box = row.locator(
+        "input[name$='.social_security_eligible']"
+    ).bounding_box()
+    assert eligible_box is not None and checkbox_box is not None
+    assert eligible_box["x"] >= checkbox_box["x"] + checkbox_box["width"]
+    after_boxes = [labels.nth(i).bounding_box() for i in range(labels.count())]
+    assert after_boxes == before_boxes
+    eligible_button.click()
+
+    row.locator("select[name$='.pension']").select_option("calstrs_2_at_62")
+    service_help = row.locator(
+        "details.help-tip:has(> summary[aria-label='Help for Service start'])"
+    )
+    service_button = service_help.locator("> summary")
+    service_button.click()
+    expect(service_help.locator(".help-tip-bubble")).to_be_visible()
+    service_box = service_button.bounding_box()
+    boundary_box = (
+        service_help.locator("xpath=..").locator(".boundary-control").bounding_box()
+    )
+    assert service_box is not None and boundary_box is not None
+    overlaps = not (
+        service_box["x"] + service_box["width"] <= boundary_box["x"]
+        or boundary_box["x"] + boundary_box["width"] <= service_box["x"]
+        or service_box["y"] + service_box["height"] <= boundary_box["y"]
+        or boundary_box["y"] + boundary_box["height"] <= service_box["y"]
+    )
+    assert not overlaps
+
+    editor_page.locator("#editor-jobs h2").click()
+    expect(service_help.locator(".help-tip-bubble")).to_be_hidden()
 
 
 def test_help_bubble_stays_inside_narrow_viewport_and_repositions(
