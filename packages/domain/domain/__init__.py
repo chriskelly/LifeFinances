@@ -10,7 +10,7 @@ from core.models import Plan
 from core.timeline import Timeline
 from pydantic import BaseModel
 
-from domain.contributions import ContributionSeries
+from domain.contributions import ContributionSeries, clamp_requested
 from domain.job_income import project_job_income
 from domain.pension import project_pension
 from domain.social_security import project_social_security
@@ -100,38 +100,33 @@ def build_monthly_cashflows(
         if ACCOUNT_TREATMENTS[row.destination_type] != "traditional"
     ]
 
-    savings_traditional = [Decimal("0.00")] * horizon
     for row_index, _ in traditional_rows:
-        requested = requested_by_row[row_index]
-        actual = actual_by_row[row_index]
-        for month in range(horizon):
-            available = max(surplus[month], Decimal("0.00"))
-            funded = min(requested[month], available)
-            actual[month] = funded
-            surplus[month] -= funded
-            savings_traditional[month] += funded
+        actual, surplus = clamp_requested(
+            requested=requested_by_row[row_index], remaining=surplus
+        )
+        actual_by_row[row_index] = actual
+        if not any(actual):
+            continue
+        pre_tax_series = [
+            pre_tax_series[month] + actual[month] for month in range(horizon)
+        ]
         new_taxes = compute_taxes(
             plan=plan,
             timeline=timeline,
             job_income=job_income,
             social_security=social_security,
             pension=pension,
-            pre_tax_contributions=[
-                pre_tax_series[m] + savings_traditional[m] for m in range(horizon)
-            ],
+            pre_tax_contributions=pre_tax_series,
         )
         for month in range(horizon):
             surplus[month] += new_taxes.stored_total[month] - taxes.stored_total[month]
         taxes = new_taxes
 
     for row_index, _ in after_tax_rows:
-        requested = requested_by_row[row_index]
-        actual = actual_by_row[row_index]
-        for month in range(horizon):
-            available = max(surplus[month], Decimal("0.00"))
-            funded = min(requested[month], available)
-            actual[month] = funded
-            surplus[month] -= funded
+        actual, surplus = clamp_requested(
+            requested=requested_by_row[row_index], remaining=surplus
+        )
+        actual_by_row[row_index] = actual
 
     contributions = [
         ContributionSeries(

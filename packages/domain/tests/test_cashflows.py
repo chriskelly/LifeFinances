@@ -3,15 +3,18 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from core.accounts import Account, AccountType, Owner
+from core.accounts import AccountType, Owner
 from core.contributions import Contribution
 from core.defaults import default_plan
 from core.job import Job, SabbaticalWindow
 from core.models import Household, PersonHousehold, Plan, Portfolio
 from core.streams import CalendarMonthBoundary, TimedStream
 from core.timeline import Timeline
+from domain.job_income import project_job_income
 
 from domain import MonthlyCashflows, build_monthly_cashflows
+
+from .contribution_fixtures import accounts_for_contributions
 
 
 def _working_plan() -> Plan:
@@ -53,25 +56,6 @@ def test_all_series_have_horizon_length() -> None:
     assert len(cashflows.taxes.stored_total) == horizon
 
 
-def _accounts_for(contributions: list[Contribution]) -> list[Account]:
-    accounts: list[Account] = []
-    seen: set[tuple[str, str]] = set()
-    for contribution in contributions:
-        key = (contribution.owner, contribution.destination_type)
-        if key in seen:
-            continue
-        seen.add(key)
-        accounts.append(
-            Account(
-                account_type=contribution.destination_type,
-                owner=contribution.owner,
-                balance=Decimal(0),
-                basis=Decimal(0),
-            )
-        )
-    return accounts
-
-
 def _single_person_plan(*, jobs: list[Job], contributions: list[Contribution]) -> Plan:
     return Plan(
         name="Contribution Cashflow Test",
@@ -84,7 +68,7 @@ def _single_person_plan(*, jobs: list[Job], contributions: list[Contribution]) -
         ),
         portfolio=Portfolio(
             current_savings_balance=Decimal("100_000"),
-            accounts=_accounts_for(contributions),
+            accounts=accounts_for_contributions(contributions),
             contributions=contributions,
         ),
     )
@@ -430,3 +414,74 @@ def test_savings_rows_request_flat_monthly_amount_through_retirement_surplus() -
     assert series.actual[horizon - 1] == Decimal("500.00")
     assert cashflows.total_contributions[0] == series.actual[0]
     assert cashflows.net_cashflow[0] > Decimal("0.00")
+
+
+def test_zero_amount_payroll_and_savings_rows_keep_zero_series_in_plan_order() -> None:
+    plan = _single_person_plan(
+        jobs=[_job()],
+        contributions=[
+            _savings_row(
+                annual_amount=Decimal("0"), destination_type="traditional_ira"
+            ),
+            _payroll_row(
+                annual_amount=Decimal("0"), destination_type="traditional_401k"
+            ),
+        ],
+    )
+    today = date(2026, 1, 1)
+    timeline = Timeline(plan, today=today)
+    horizon = timeline.horizon_months
+
+    cashflows = build_monthly_cashflows(plan, today=today)
+    projection = project_job_income(plan, timeline)
+
+    assert [series.row_index for series in cashflows.contributions] == [0, 1]
+    assert [series.funding for series in cashflows.contributions] == [
+        "savings",
+        "payroll",
+    ]
+    for series in cashflows.contributions:
+        assert series.requested == [Decimal("0.00")] * horizon
+        assert series.actual == [Decimal("0.00")] * horizon
+    assert cashflows.total_contributions == [Decimal("0.00")] * horizon
+    assert len(projection.payroll_contributions) == 1
+    payroll_series = projection.payroll_contributions[0]
+    assert payroll_series.row_index == 1
+    assert payroll_series.requested == [Decimal("0.00")] * horizon
+    assert payroll_series.actual == [Decimal("0.00")] * horizon
+    assert projection.total_payroll_requested == [Decimal("0.00")] * horizon
+    assert projection.total_payroll_actual == [Decimal("0.00")] * horizon
+
+
+def test_domain_ignores_legacy_job_deferral_without_contribution_rows() -> None:
+    today = date(2026, 1, 1)
+    start = CalendarMonthBoundary(year=today.year, month=today.month)
+    legacy_plan = _single_person_plan(
+        jobs=[
+            Job(
+                annual_income=Decimal("120_000"),
+                annual_tax_deferred=Decimal("12_000"),
+                start=start,
+            )
+        ],
+        contributions=[],
+    )
+    clean_plan = _single_person_plan(
+        jobs=[Job(annual_income=Decimal("120_000"), start=start)],
+        contributions=[],
+    )
+
+    legacy = build_monthly_cashflows(legacy_plan, today=today)
+    clean = build_monthly_cashflows(clean_plan, today=today)
+    projection = project_job_income(legacy_plan, Timeline(legacy_plan, today=today))
+
+    assert legacy.contributions == []
+    assert legacy.total_contributions == clean.total_contributions
+    assert legacy.total_payroll_actual == clean.total_payroll_actual
+    assert legacy.taxes.stored_total == clean.taxes.stored_total
+    assert legacy.net_cashflow == clean.net_cashflow
+    assert projection.payroll_contributions == []
+    assert projection.total_pre_tax_payroll == [Decimal("0.00")] * len(
+        legacy.net_cashflow
+    )
+    assert legacy_plan.household.person1.jobs[0].annual_tax_deferred == Decimal("12000")

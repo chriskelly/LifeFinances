@@ -109,9 +109,8 @@ per-job association; payroll rows aggregate by owner.
   owner, and only `taxable` may be jointly owned.
 - Every row's `(destination_type, owner)` must match at least one account in
   `Portfolio.accounts`, including rows whose `annual_amount` is zero. Multiple
-  accounts of the same type and owner are allowed; the engine allocates pro rata
-  across them when buckets land. Destination is by account type and owner, never
-  by account instance.
+  accounts of the same type and owner are allowed. Destination is by account
+  type and owner, never by account instance.
 - The model does not cap payroll rows by job income or timing. A payroll row may
   exceed a job's income; monthly clamping is a simulation concern.
 - Like accounts, a contribution does not check its owner against the household;
@@ -169,8 +168,8 @@ that is migrated and zeroed on load; the engine never reads it.
 - A negative surplus funds no savings row and leaves `net_cashflow` negative.
   Leftover surplus not requested by any savings row remains in spendable
   `net_cashflow`; there is no synthetic taxable contribution row or excess
-  series. When Task 5 routes leftover/unspent cash into buckets, it goes to the
-  taxable bucket.
+  series. The engine keeps one balance and does not route leftover cash into
+  destination accounts or buckets.
 - `net_cashflow = total gross + taxes − total actual contributions` and obeys
   `net_cashflow + total_contributions = total_gross + taxes`. Actual
   contributions cover both payroll and savings rows.
@@ -183,11 +182,9 @@ in total wealth and adds them to the balance before withdrawals, so spending
 targets stay at the original plan's targets. If planned contributions plus
 spending exceed current income, the shortfall is naturally funded by portfolio
 withdrawals (the full planned contribution still happens). There is no
-post-spending cap on contribution rows now or later in this epic. Once buckets
-and basis exist, this can incidentally move money across tax treatments (for
-example a taxable withdrawal alongside a Roth or traditional contribution); that
-is allowed. User-defined conversion schedules during retirement remain
-follow-up scope.
+post-spending cap on contribution rows. Portfolio-funded contributions are
+allowed; the engine does not track account-level tax treatment or basis and
+does not model conversion schedules.
 
 ### Legacy tax-deferred migration
 
@@ -225,17 +222,16 @@ leaves existing contribution rows untouched when jobs are patched.
 Legacy multi-job caveat: because migrated rows carry no job ID and aggregate by
 owner, an old plan with multiple jobs having different schedules or raise paths
 can differ from the old per-job formula. Single-job legacy plans preserve the
-old economics exactly; the ticket and this doc record the caveat.
+old economics exactly.
 
 ### Legacy balance and current engine source
 
 `Portfolio.current_savings_balance` is required and remains the simulation's
-starting balance and the portfolio editor's source until Task 5. `accounts`
-still validate contribution destinations and receive migration synthesis, but
-the engine still has one balance and does not allocate by account type/basis;
-Task 5 owns bucket state. Contribution rows are read by the simulation now;
-`current_savings_balance` remains the only starting-balance source whether
-`accounts` is empty or populated.
+starting balance and the portfolio editor's source. `accounts` validate
+contribution destinations and receive migration synthesis, but the engine still
+has one balance and does not allocate by account type or basis. Contribution
+rows are read by the simulation; `current_savings_balance` remains the only
+starting-balance source whether `accounts` is empty or populated.
 
 ### Limitations
 

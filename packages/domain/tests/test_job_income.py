@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from core.accounts import Account
 from core.contributions import Contribution
 from core.defaults import default_plan
 from core.job import Job, SabbaticalWindow
@@ -12,6 +11,8 @@ from core.streams import CalendarMonthBoundary, TimedStream
 from core.timeline import Timeline, add_months, project_stream
 from domain.job_income import project_job_income
 from domain.job_income.compile import project_job_gross
+
+from .contribution_fixtures import accounts_for_contributions
 
 _TIMELINE_TODAY = date(2026, 1, 1)
 
@@ -104,25 +105,6 @@ def test_partial_reduction_scales_window() -> None:
     assert gross[window_index] == (full_monthly * remaining).quantize(Decimal("0.01"))
 
 
-def _accounts_for(contributions: list[Contribution]) -> list[Account]:
-    accounts: list[Account] = []
-    seen: set[tuple[str, str]] = set()
-    for contribution in contributions:
-        key = (contribution.owner, contribution.destination_type)
-        if key in seen:
-            continue
-        seen.add(key)
-        accounts.append(
-            Account(
-                account_type=contribution.destination_type,
-                owner=contribution.owner,
-                balance=Decimal(0),
-                basis=Decimal(0),
-            )
-        )
-    return accounts
-
-
 def _plan_with_jobs(
     person1_jobs: list[Job],
     person2_jobs: list[Job],
@@ -155,7 +137,7 @@ def _plan_with_jobs(
         ),
         portfolio=Portfolio(
             current_savings_balance=base.portfolio.current_savings_balance,
-            accounts=_accounts_for(rows),
+            accounts=accounts_for_contributions(rows),
             contributions=rows,
         ),
     )

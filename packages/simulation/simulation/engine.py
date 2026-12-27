@@ -63,8 +63,9 @@ def _savings_carve(
     scale_legacy: FloatOrArray,
 ) -> SavingsCarve:
     """tpaw `_get_stock_allocation` carve: pool carve on post-withdrawal savings
-    plus future income NPV (without-current-month NPVs), returning intermediates
-    and the saturated savings-portfolio stock fraction.
+    plus future spendable-income and contribution NPVs (without-current-month
+    NPVs), returning intermediates and the saturated savings-portfolio stock
+    fraction.
     """
     savings_balance = np.maximum(balance_after_withdrawals, _SAVINGS_FLOOR)
     income_npv = (
@@ -334,7 +335,8 @@ def simulate_monthly(
         )
 
         # Contributions + withdrawals (each draw clamped to the running balance).
-        avail = balance + contributions + income
+        available = balance + contributions + income
+        avail = available
         drawn_essential = np.minimum(avail, target_essential)
         avail = avail - drawn_essential
         drawn_discretionary = np.minimum(avail, target_discretionary)
@@ -343,7 +345,7 @@ def simulate_monthly(
         avail = avail - drawn_general
 
         requested = target_essential + target_discretionary + target_general
-        insufficient |= requested > (balance + contributions + income)
+        insufficient |= requested > available
 
         # Stock fraction from tpaw's separate savings-based carve, then rebalance.
         stock_fraction = _stock_fraction(

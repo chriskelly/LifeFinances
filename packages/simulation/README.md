@@ -152,8 +152,8 @@ For each month, in order:
    plus spending exceed income, withdrawals cover the shortfall. If the
    portfolio cannot cover everything, withdrawals are clamped to what's
    available (including contributions) and the run is flagged as having had
-   insufficient funds for that month. The engine still has one balance; Task 5
-   owns destination buckets.
+   insufficient funds for that month. The engine keeps one balance and does not
+   allocate by destination buckets.
 6. **Stock allocation** for the savings portfolio (as opposed to the
    theoretical whole-portfolio allocation from Merton's formula) is derived by
    comparing the stock-target implied by the general/discretionary/legacy pools
@@ -211,8 +211,8 @@ composition reconciliation is
 `Σ wealth bands[m] = npv_income_without_current[m] +
 npv_contributions_without_current[m] + income_real[m] + total_contributions[m]`
 where total gross is positive. `ProcessedPlan` keeps the income/contribution
-NPV split internal; public diagnostics keep the combined `income_npv` total
-(the split diagnostic field was deferred by the Task 4 line-size fallback).
+NPV split internal; public diagnostics expose only the combined future-inflow
+`income_npv`.
 
 ## Merton's formula
 

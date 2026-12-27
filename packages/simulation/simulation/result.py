@@ -37,8 +37,6 @@ HORIZON_ARRAY_FIELDS = (
     "total_payroll_actual",
 )
 
-CONTRIBUTION_ARRAY_FIELDS = ("requested", "actual")
-
 PUBLIC_ARRAY_FIELDS = (
     *RAW_ARRAY_FIELDS,
     *HORIZON_ARRAY_FIELDS,
@@ -148,7 +146,7 @@ class ContributionSeriesResult(BaseModel):
     def __eq__(self, other: Any) -> bool:
         if not isinstance(other, ContributionSeriesResult):
             return NotImplemented
-        return eq_ndarray_model(self, other, array_fields=CONTRIBUTION_ARRAY_FIELDS)
+        return eq_ndarray_model(self, other, array_fields=("requested", "actual"))
 
 
 class SimulationResult(BaseModel):
@@ -189,7 +187,6 @@ class SimulationResult(BaseModel):
 
 
 __all__ = [
-    "CONTRIBUTION_ARRAY_FIELDS",
     "ContributionSeriesResult",
     "InflationSource",
     "HORIZON_ARRAY_FIELDS",

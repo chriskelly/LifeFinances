@@ -7,10 +7,11 @@ from decimal import ROUND_HALF_UP, Decimal
 from core.accounts import ACCOUNT_TREATMENTS
 from core.job import Job
 from core.models import PersonHousehold, Plan
+from core.streams import PersonId
 from core.timeline import Timeline
 from pydantic import BaseModel
 
-from domain.contributions import ContributionSeries
+from domain.contributions import ContributionSeries, clamp_requested
 from domain.job_income.compile import project_job_gross
 
 _CENTS = Decimal("0.01")
@@ -41,13 +42,13 @@ class JobIncomeProjection(BaseModel):
 
 
 def _project_person_entries(
-    person: PersonHousehold, timeline: Timeline
+    *, person: PersonHousehold, timeline: Timeline
 ) -> list[tuple[Job, list[Decimal]]]:
     return [(job, project_job_gross(job, timeline)) for job in person.jobs]
 
 
 def _person_income(
-    entries: list[tuple[Job, list[Decimal]]], horizon: int
+    *, entries: list[tuple[Job, list[Decimal]]], horizon: int
 ) -> PersonJobIncome:
     gross = _zeroes(horizon)
     ss_covered = _zeroes(horizon)
@@ -59,7 +60,7 @@ def _person_income(
 
 
 def _earning_annual_income(
-    entries: list[tuple[Job, list[Decimal]]], horizon: int
+    *, entries: list[tuple[Job, list[Decimal]]], horizon: int
 ) -> list[Decimal]:
     annual = _zeroes(horizon)
     for job, job_gross in entries:
@@ -90,7 +91,7 @@ def _row_requested(
     return requested
 
 
-def _sum_series(series: list[list[Decimal]], horizon: int) -> list[Decimal]:
+def _sum_series(*, series: list[list[Decimal]], horizon: int) -> list[Decimal]:
     total = _zeroes(horizon)
     for values in series:
         total = _add(total, values)
@@ -99,25 +100,19 @@ def _sum_series(series: list[list[Decimal]], horizon: int) -> list[Decimal]:
 
 def project_job_income(plan: Plan, timeline: Timeline) -> JobIncomeProjection:
     horizon = timeline.horizon_months
-    person1_entries = _project_person_entries(plan.household.person1, timeline)
+    person1_entries = _project_person_entries(
+        person=plan.household.person1, timeline=timeline
+    )
     partner = plan.household.person2
-    person2_entries = (
-        _project_person_entries(partner, timeline) if partner is not None else None
-    )
-    person1 = _person_income(person1_entries, horizon)
-    person2 = (
-        _person_income(person2_entries, horizon)
-        if person2_entries is not None
-        else None
-    )
-
-    owner_entries: dict[str, list[tuple[Job, list[Decimal]]]] = {
-        "person1": person1_entries
-    }
-    owner_gross: dict[str, list[Decimal]] = {"person1": person1.gross}
-    if person2 is not None and person2_entries is not None:
-        owner_entries["person2"] = person2_entries
-        owner_gross["person2"] = person2.gross
+    person1 = _person_income(entries=person1_entries, horizon=horizon)
+    person2 = None
+    owners: list[tuple[PersonId, list[tuple[Job, list[Decimal]]], list[Decimal]]] = [
+        ("person1", person1_entries, person1.gross)
+    ]
+    if partner is not None:
+        person2_entries = _project_person_entries(person=partner, timeline=timeline)
+        person2 = _person_income(entries=person2_entries, horizon=horizon)
+        owners.append(("person2", person2_entries, person2.gross))
 
     payroll_rows = [
         (row_index, row)
@@ -127,12 +122,8 @@ def project_job_income(plan: Plan, timeline: Timeline) -> JobIncomeProjection:
     requested_by_row = {row_index: _zeroes(horizon) for row_index, _ in payroll_rows}
     actual_by_row = {row_index: _zeroes(horizon) for row_index, _ in payroll_rows}
 
-    for owner in ("person1", "person2"):
-        entries = owner_entries.get(owner)
-        if entries is None:
-            continue
-        gross = owner_gross[owner]
-        earning_annual = _earning_annual_income(entries, horizon)
+    for owner, entries, gross in owners:
+        earning_annual = _earning_annual_income(entries=entries, horizon=horizon)
         owner_rows = [
             (row_index, row) for row_index, row in payroll_rows if row.owner == owner
         ]
@@ -144,12 +135,9 @@ def project_job_income(plan: Plan, timeline: Timeline) -> JobIncomeProjection:
                 earning_annual=earning_annual,
             )
             requested_by_row[row_index] = requested
-            actual = _zeroes(horizon)
-            for month in range(horizon):
-                available = max(remaining[month], Decimal("0.00"))
-                funded = min(requested[month], available)
-                actual[month] = funded
-                remaining[month] = available - funded
+            actual, remaining = clamp_requested(
+                requested=requested, remaining=remaining
+            )
             actual_by_row[row_index] = actual
 
     payroll_contributions = [
@@ -165,20 +153,22 @@ def project_job_income(plan: Plan, timeline: Timeline) -> JobIncomeProjection:
     ]
 
     total_payroll_requested = _sum_series(
-        [series.requested for series in payroll_contributions], horizon
+        series=[series.requested for series in payroll_contributions],
+        horizon=horizon,
     )
     total_payroll_actual = _sum_series(
-        [series.actual for series in payroll_contributions], horizon
+        series=[series.actual for series in payroll_contributions],
+        horizon=horizon,
     )
     total_pre_tax_payroll = _sum_series(
-        [
+        series=[
             series.actual
             for series, (_, row) in zip(
                 payroll_contributions, payroll_rows, strict=True
             )
             if ACCOUNT_TREATMENTS[row.destination_type] == "traditional"
         ],
-        horizon,
+        horizon=horizon,
     )
 
     total_gross = person1.gross

@@ -165,6 +165,7 @@ def test_contributions_fund_withdrawals_and_raise_scheduled_wealth() -> None:
     )
 
     assert raw.withdrawals_essential[0, 0] == pytest.approx(100.0)
+    assert raw.balance_start[0, 0] == pytest.approx(0.0)
     assert raw.num_runs_insufficient == 0
     assert raw.diagnostics.scheduled_wealth[0] == pytest.approx(100.0)
 

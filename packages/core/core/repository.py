@@ -4,6 +4,7 @@ import logging
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+from typing import get_args
 
 from pydantic import ValidationError
 
@@ -13,6 +14,7 @@ from core.models import Plan
 from core.paths import default_db_path
 from core.plan_names import copy_plan_name
 from core.settings_repository import SettingsRepository
+from core.streams import PersonId
 
 logger = logging.getLogger(__name__)
 
@@ -30,15 +32,15 @@ class UnloadablePlan:
 
 
 def _apply_legacy_deferral_migration(plan: Plan) -> Plan:
-    migrated = migrate_legacy_deferrals(plan)
     if not any(
         job.annual_tax_deferred
-        for person in migrated.household.people
+        for person in plan.household.people
         for job in person.jobs
     ):
-        return migrated
+        return plan
+    migrated = migrate_legacy_deferrals(plan)
     payload = migrated.model_dump()
-    for person_key in ("person1", "person2"):
+    for person_key in get_args(PersonId):
         person = payload["household"].get(person_key)
         if person is None:
             continue

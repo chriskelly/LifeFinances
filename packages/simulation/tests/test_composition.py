@@ -288,11 +288,11 @@ def _wealth_from_processed(processed: ProcessedPlan) -> WealthBySource:
     ],
 )
 def test_wealth_bands_reconcile_with_preprocess_income_npv(manual_is_nominal):
-    # Spec §7.2: Σ wealth_s[m] == npv_income_without_current[m] + income_real[m]
-    # when composition and preprocess share the same discount path and net total.
-    # Zero-gross months (spec §7.1) omit residual taxes from composition, so only
-    # assert months where total_gross > 0. Running this across both manual-stream
-    # bases pins that composition applies the same real/nominal correction as
+    # Wealth bands reconcile with processed inflow NPV and monthly inflows when
+    # composition and preprocess share the same discount path and net total.
+    # Zero-gross months omit residual taxes from composition, so only assert
+    # months where total_gross > 0. Running this across both manual-stream bases
+    # pins that composition applies the same real/nominal correction as
     # preprocess; a band that skipped it would diverge on the real-basis case.
     today = date(2026, 1, 1)
     processed = preprocess(
