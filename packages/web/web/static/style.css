@@ -373,11 +373,6 @@ details.row > summary:focus-visible {
   align-self: flex-start;
 }
 
-.row-fields .rows {
-  padding-left: 0.75rem;
-  border-left: 2px solid var(--pico-muted-border-color);
-}
-
 .editor-section form {
   display: flex;
   flex-direction: column;

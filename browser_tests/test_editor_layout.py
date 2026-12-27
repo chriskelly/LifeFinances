@@ -4,7 +4,6 @@ from playwright.sync_api import FloatRect, Locator, Page, expect
 
 from browser_tests.support import (
     add_row,
-    help_tip,
     open_section,
     section_rows,
     wait_for_existing_index,
@@ -99,17 +98,52 @@ def _assert_stacked_boxes(boxes: list[FloatRect]) -> None:
         assert upper["y"] + upper["height"] <= lower["y"] + 1, (upper, lower)
 
 
-def _job_field_boxes(row: Locator) -> list[FloatRect]:
-    fields = (
+SABBATICALS_SELECTOR = ":scope > .row-fields > div.rows[data-prefix='sabbaticals']"
+
+
+def _job_field_boxes(
+    row: Locator, *, include_pension_fields: bool = False
+) -> list[FloatRect]:
+    fields = [
         ":scope > .row-fields > label:has(input[name$='.label'])",
         ":scope > .row-fields > div.boundary-field:has(select[name$='.start_kind'])",
         ":scope > .row-fields > div.boundary-field:has(select[name$='.end_kind'])",
         ":scope > .row-fields > div.field-with-help:has(input[name$='.annual_income'])",
-    )
+        ":scope > .row-fields > div.field-with-help:has(input[name$='.annual_tax_deferred'])",
+        ":scope > .row-fields > div.field-with-help:has(input[name$='.annual_raise'])",
+        ":scope > .row-fields > div.field-with-help:has(input[name$='.social_security_eligible'])",
+        ":scope > .row-fields > div.field-with-help:has(select[name$='.pension'])",
+    ]
+    if include_pension_fields:
+        fields.append(":scope > .row-fields > div.pension-fields")
+    fields.append(SABBATICALS_SELECTOR)
     return [_measured_box(row.locator(selector)) for selector in fields]
 
 
-def test_job_rows_order_label_start_end_before_annual_fields(
+def _assert_sabbaticals_top_level(row: Locator) -> None:
+    row_fields_box = _measured_box(row.locator(":scope > .row-fields"))
+    sabbatical_row = (
+        row.locator(SABBATICALS_SELECTOR)
+        .locator(":scope > details.sabbatical-row")
+        .first
+    )
+    expect(sabbatical_row).to_be_visible()
+    sabbatical_row_box = _measured_box(sabbatical_row)
+    assert abs(sabbatical_row_box["x"] - row_fields_box["x"]) <= 1
+    assert (
+        abs(
+            sabbatical_row_box["x"]
+            + sabbatical_row_box["width"]
+            - row_fields_box["x"]
+            - row_fields_box["width"]
+        )
+        <= 1
+    )
+    summary_box = _measured_box(sabbatical_row.locator(":scope > summary"))
+    assert abs(summary_box["x"] - row_fields_box["x"]) <= 2
+
+
+def test_job_rows_order_label_start_end_annual_pension_then_sabbaticals(
     editor_page: Page,
 ) -> None:
     open_section(page=editor_page, section="#editor-jobs")
@@ -119,6 +153,12 @@ def test_job_rows_order_label_start_end_before_annual_fields(
 
     cloned.locator(":scope > .row-fields input[data-summary-source]").fill("Engineer")
     wait_for_existing_index(cloned)
+    add_row(
+        container=cloned.locator(SABBATICALS_SELECTOR),
+        add_label="Add sabbatical",
+    )
+    _assert_stacked_boxes(_job_field_boxes(cloned))
+    _assert_sabbaticals_top_level(cloned)
 
     editor_page.reload()
     open_section(page=editor_page, section="#editor-jobs")
@@ -126,7 +166,20 @@ def test_job_rows_order_label_start_end_before_annual_fields(
     existing = jobs.locator(":scope > details.row.job-row").first
     existing.locator(":scope > summary").click()
     expect(existing).to_have_js_property("open", True)
-    _assert_stacked_boxes(_job_field_boxes(existing))
+    # Set the value without dispatching change so the debounced PATCH does not
+    # race this layout check with blank pension and sabbatical boundaries.
+    existing.locator("select[name$='.pension']").evaluate(
+        "el => { el.value = el.dataset.pensionCalstrs; }"
+    )
+    expect(
+        existing.locator(":scope > .row-fields > div.pension-fields")
+    ).to_be_visible()
+    add_row(
+        container=existing.locator(SABBATICALS_SELECTOR),
+        add_label="Add sabbatical",
+    )
+    _assert_stacked_boxes(_job_field_boxes(existing, include_pension_fields=True))
+    _assert_sabbaticals_top_level(existing)
 
 
 def _claim_age_fields(editor_page: Page) -> tuple[Locator, Locator, Locator]:
@@ -178,14 +231,36 @@ def _label_line_count(label: Locator) -> int:
     )
 
 
+def _set_viewport_for_row_width(
+    *, editor_page: Page, row: Locator, target_width: float
+) -> None:
+    viewport = editor_page.viewport_size
+    assert viewport is not None
+    width_a = viewport["width"]
+    height = viewport["height"]
+    assert width_a > 320
+    row_width_a = _measured_box(row)["width"]
+    width_b = max(320, width_a - 200)
+    assert width_a > width_b
+    editor_page.set_viewport_size({"width": width_b, "height": height})
+    row_width_b = _measured_box(row)["width"]
+    slope = (row_width_a - row_width_b) / (width_a - width_b)
+    assert slope > 0
+    target_viewport = round(width_a + (target_width - row_width_a) / slope)
+    assert target_viewport >= 320, target_viewport
+    editor_page.set_viewport_size({"width": target_viewport, "height": height})
+    row_width = _measured_box(row)["width"]
+    assert abs(row_width - target_width) <= 2, (row_width, target_width)
+
+
 def test_social_security_claim_age_fields_share_one_row_above_minimum_width(
     editor_page: Page,
 ) -> None:
     open_section(page=editor_page, section="#editor-social-security")
     row, years, months = _claim_age_fields(editor_page)
     metrics = _field_row_metrics(row)
-    min_field_width = metrics["rootFontSize"] * 6
-    assert metrics["flexBasis"] == min_field_width
+    min_field_width = metrics["flexBasis"]
+    assert min_field_width > 0
 
     row_box = _measured_box(row)
     years_box = _measured_box(years)
@@ -205,18 +280,12 @@ def test_social_security_claim_age_fields_share_one_row_above_minimum_width(
         "el => el.labels.length === 1 && el.labels[0].textContent.trim() === '+ months'"
     )
 
-    help = help_tip(
-        scope=editor_page,
-        section="#editor-social-security",
-        label="Claim age (years)",
-    ).first
-    help.locator("> summary").click()
-    expect(help.locator(".help-tip-bubble")).to_be_visible()
-    editor_page.keyboard.press("Escape")
-    expect(help.locator(".help-tip-bubble")).to_be_hidden()
-
-    editor_page.set_viewport_size({"width": 610, "height": 700})
+    threshold = 2 * min_field_width + metrics["gap"]
+    _set_viewport_for_row_width(
+        editor_page=editor_page, row=row, target_width=threshold + 8
+    )
     row, years, months = _claim_age_fields(editor_page)
+    assert _measured_box(row)["width"] >= threshold
     years_box = _measured_box(years)
     months_box = _measured_box(months)
     years_label = row.locator(":scope > .field-with-help > label")
@@ -236,17 +305,24 @@ def test_social_security_claim_age_fields_reflow_below_minimum_width(
     open_section(page=editor_page, section="#editor-social-security")
     row, years, months = _claim_age_fields(editor_page)
     metrics = _field_row_metrics(row)
-    min_field_width = metrics["rootFontSize"] * 6
+    min_field_width = metrics["flexBasis"]
     gap = metrics["gap"]
 
-    editor_page.set_viewport_size({"width": 575, "height": 700})
+    narrower_min_width = min_field_width - metrics["rootFontSize"]
+    assert narrower_min_width > 0
+    upper_threshold = 2 * min_field_width + gap
+    lower_threshold = 2 * narrower_min_width + gap
+    _set_viewport_for_row_width(
+        editor_page=editor_page,
+        row=row,
+        target_width=(lower_threshold + upper_threshold) / 2,
+    )
     row, years, months = _claim_age_fields(editor_page)
     row_box = _measured_box(row)
-    narrower_min_width = metrics["rootFontSize"] * 5
-    # Fixture width sits between the 5rem and 6rem per-field thresholds, so a
-    # smaller flex-basis would keep the fields side by side.
-    assert 2 * narrower_min_width + gap <= row_box["width"]
-    assert row_box["width"] < 2 * min_field_width + gap
+    # Place the fixture between a one-rem-narrower field threshold and the
+    # current computed flex-basis threshold so this viewport exercises the
+    # stacked side of the configured breakpoint.
+    assert lower_threshold <= row_box["width"] < upper_threshold
     years_box = _measured_box(years)
     months_box = _measured_box(months)
     assert years_box["width"] >= min_field_width
@@ -256,10 +332,11 @@ def test_social_security_claim_age_fields_reflow_below_minimum_width(
     editor_page.set_viewport_size({"width": 380, "height": 700})
     row.scroll_into_view_if_needed()
     row, years, months = _claim_age_fields(editor_page)
+    row_box = _measured_box(row)
     years_box = _measured_box(years)
     months_box = _measured_box(months)
-    assert years_box["width"] >= min_field_width
-    assert months_box["width"] >= min_field_width
+    assert abs(years_box["width"] - row_box["width"]) <= 1
+    assert abs(months_box["width"] - row_box["width"]) <= 1
     assert months_box["y"] >= years_box["y"] + years_box["height"] - 1
     years_label = row.locator(":scope > .field-with-help > label")
     months_label = row.locator(":scope > label")

@@ -16,11 +16,14 @@ It starts the app with `LIFE_FINANCES_DB_PATH` pointed at a throwaway database
 `uv run playwright install --with-deps chromium` once. A missing browser fails
 the target instead of skipping. CI runs the same target.
 
-The list below is the full checklist. The harness automates the add, focus,
-summary, sabbatical, removal, `existing_index`, pane-toggle, Plotly resize,
-corrupt-storage, job field-order, and Social Security claim-age row/reflow
-cases; keyboard/focus-ring, computed-style, partner-independence, and
-sabbatical re-add-after-removal/attribution checks remain manual.
+The list below is the full checklist. The harness automates the add/focus and
+label-summary cases, sabbatical add/open-state, jobs remove-row focus and
+reload, jobs/spending `existing_index`, pane-toggle, Plotly resize,
+corrupt-storage, job field-order, Social Security claim-age row/reflow, and
+editor-help geometry/tooltip cases; row/section keyboard focus-ring,
+partner-independence, sabbatical re-add-after-removal/attribution,
+spending/income-row removal, income-row `existing_index`, and the manual
+computed-style checklist below remain manual.
 
 - Add a job, spending row, or income row: it opens, its label is focused, and
   the summary follows the label as it is typed. Clearing the label or entering
@@ -38,6 +41,8 @@ sabbatical re-add-after-removal/attribution checks remain manual.
   list's add button.
 - Toggle a row and a section summary with the keyboard (Enter/Space) and
   confirm the focus ring is visible.
+- Open editor help tooltips: confirm hover, focus, click pin, Escape,
+  outside-click close, viewport clamping, and tooltip links.
 - Confirm computed styles: `.row` and `.editor-section` margins are 0, `.rows`
   gap is 7px, the summary chevron has no background image and zero margin, the
   open row label color matches body text, and a focused summary outline is 2px
@@ -45,6 +50,7 @@ sabbatical re-add-after-removal/attribution checks remain manual.
 - Toggle the pane rail and confirm the Plotly chart resizes; corrupt
   `lifeFinances.panes` and confirm the editor falls back to visible.
 - Open an existing or cloned job row and confirm Label → Start → End → Annual
-  income order.
+  income → Annual tax-deferred → Annual raise → Social Security eligible →
+  Pension → pension fields → Sabbaticals order, with sabbaticals unindented.
 - Confirm the Social Security claim-age years and months inputs share one row
   above the `.field-row` minimum width and reflow without clipping below it.

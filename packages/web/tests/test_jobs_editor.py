@@ -870,12 +870,16 @@ def test_editor_jobs_start_omits_plan_start_option(
     assert 'value="now"' in response.text
 
 
-def _job_control_names(row: Node) -> list[str]:
-    row_fields = next(
+def _job_row_fields(row: Node) -> Node:
+    return next(
         child
         for child in row.children
         if child.tag == "div" and "row-fields" in child.classes()
     )
+
+
+def _job_control_names(row: Node) -> list[str]:
+    row_fields = _job_row_fields(row)
     names: list[str] = []
 
     def collect(node: Node) -> None:
@@ -892,7 +896,20 @@ def _job_control_names(row: Node) -> list[str]:
     return names
 
 
-def test_editor_jobs_orders_label_start_end_then_annual_and_pension_fields(
+def _job_field_block_markers(row: Node) -> list[str]:
+    row_fields = _job_row_fields(row)
+    markers: list[str] = []
+    for child in row_fields.children:
+        if child.tag != "div":
+            continue
+        if "pension-fields" in child.classes():
+            markers.append("pension-fields")
+        elif child.attrs.get("data-prefix") == "sabbaticals":
+            markers.append("sabbaticals")
+    return markers
+
+
+def test_editor_jobs_orders_label_start_end_annual_pension_then_sabbaticals(
     client: TestClient, repo: PlanRepository, plan_id: int
 ) -> None:
     seeded = repo.get_by_id(plan_id)
@@ -935,19 +952,21 @@ def test_editor_jobs_orders_label_start_end_then_annual_and_pension_fields(
         "jobs[0].pension_trust_factor",
         "jobs[0].pension_growth",
     ]
+    sabbatical_order = [
+        "jobs[0].sabbaticals[0].start_kind",
+        "jobs[0].sabbaticals[0].end_kind",
+        "jobs[0].sabbaticals[0].remaining_fraction",
+    ]
     existing_names: list[str] = []
     for row in [*existing_rows, *job_templates]:
         names = _job_control_names(row)
         order_indices = [names.index(name) for name in expected_job_order]
         assert order_indices == sorted(order_indices)
         assert names[0] == "jobs[0].label"
+        assert _job_field_block_markers(row) == ["pension-fields", "sabbaticals"]
         if row is existing_rows[0]:
             existing_names = names
 
-    sabbatical_order = [
-        "jobs[0].sabbaticals[0].start_kind",
-        "jobs[0].sabbaticals[0].end_kind",
-        "jobs[0].sabbaticals[0].remaining_fraction",
-    ]
-    sabbatical_indices = [existing_names.index(name) for name in sabbatical_order]
-    assert sabbatical_indices == sorted(sabbatical_indices)
+    expected_existing_order = [*expected_job_order, *sabbatical_order]
+    existing_indices = [existing_names.index(name) for name in expected_existing_order]
+    assert existing_indices == sorted(existing_indices)

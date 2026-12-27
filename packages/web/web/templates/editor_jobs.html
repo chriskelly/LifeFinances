@@ -51,11 +51,6 @@
       <label class="checkbox-label"><input type="checkbox" name="jobs[{{ index }}].social_security_eligible" value="on"{% if (not job) or job.social_security_eligible %} checked{% endif %}> Social Security eligible</label>
       {{ field_help.help("Social Security eligible", editor_help.JOB_SS_ELIGIBLE_HELP) }}
     </div>
-    <div class="rows" data-prefix="sabbaticals">
-      {% if job %}{% for sab in job.sabbaticals %}{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[" ~ loop.index0 ~ "]", sab, choices) }}{% endfor %}{% endif %}
-      <template class="row-template">{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[0]", none, choices) }}</template>
-      <button type="button" data-add-row>Add sabbatical</button>
-    </div>
     <div class="field-with-help">
       <label>{{ forms.PENSION_LABEL }}
         <select
@@ -98,6 +93,11 @@
         <label>Benefit real growth <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].pension_growth" value="{{ (job.pension.benefit_real_growth_rate if (job and job.pension) else 0)|percent }}"></label>
         {{ field_help.help("Benefit real growth", editor_help.PENSION_REAL_GROWTH_HELP) }}
       </div>
+    </div>
+    <div class="rows" data-prefix="sabbaticals">
+      {% if job %}{% for sab in job.sabbaticals %}{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[" ~ loop.index0 ~ "]", sab, choices) }}{% endfor %}{% endif %}
+      <template class="row-template">{{ sabbatical_row("jobs[" ~ index ~ "].sabbaticals[0]", none, choices) }}</template>
+      <button type="button" data-add-row>Add sabbatical</button>
     </div>
   </div>
 </details>
