@@ -58,6 +58,7 @@ After substantive changes, run `make` and confirm it passes before claiming work
 ## Tools and results
 
 - Explain a result: with the dev server running, follow `.agents/skills/explain-results/SKILL.md`; call the local JSON routes for the cached simulation, never a separate simulation process.
+- TPAW update audit: follow `.agents/skills/tpaw-update-audit/SKILL.md` to audit TPAW changes since the last recorded commit and assess what to port.
 - Disability insurance calculator: see `tools/README.md` (rules: `tools/AGENTS.md`).
 
 ## Testing
