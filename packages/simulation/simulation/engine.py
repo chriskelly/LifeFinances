@@ -63,11 +63,15 @@ def _savings_carve(
     scale_legacy: FloatOrArray,
 ) -> SavingsCarve:
     """tpaw `_get_stock_allocation` carve: pool carve on post-withdrawal savings
-    plus future income NPV (without-current-month NPVs), returning intermediates
-    and the saturated savings-portfolio stock fraction.
+    plus future spendable-income and contribution NPVs (without-current-month
+    NPVs), returning intermediates and the saturated savings-portfolio stock
+    fraction.
     """
     savings_balance = np.maximum(balance_after_withdrawals, _SAVINGS_FLOOR)
-    income_npv = processed.npv_income_without_current[month]
+    income_npv = (
+        processed.npv_income_without_current[month]
+        + processed.npv_contributions_without_current[month]
+    )
     wealth_base = savings_balance + income_npv
     essential_reserve = processed.npv_essential_without_current[month]
     discretionary_reserve = (
@@ -156,9 +160,16 @@ def _expected_run(
     balance = processed.starting_balance
     for month in range(months):
         income = processed.income_real[month]
+        contributions = processed.total_contributions[month]
         current_essential = processed.essential_real[month]
         current_discretionary = processed.discretionary_real[month]
-        wealth = balance + processed.npv_income_without_current[month] + income
+        wealth = (
+            balance
+            + processed.npv_income_without_current[month]
+            + processed.npv_contributions_without_current[month]
+            + income
+            + contributions
+        )
         scheduled_wealth[month] = wealth
 
         # Wealth-based pools (current month included), scale = 1 on the expected run.
@@ -198,7 +209,8 @@ def _expected_run(
                 month
             ],
         )
-        avail = balance + income
+        avail = balance + contributions
+        avail += income
         avail -= min(avail, current_essential)
         avail -= min(avail, current_discretionary)
         avail -= min(avail, target_general)
@@ -278,9 +290,16 @@ def simulate_monthly(
     for month in range(months):
         balance_start[:, month] = balance
         income = processed.income_real[month]
+        contributions = processed.total_contributions[month]
         current_essential = processed.essential_real[month]
         current_discretionary = processed.discretionary_real[month]
-        wealth = balance + processed.npv_income_without_current[month] + income
+        wealth = (
+            balance
+            + processed.npv_income_without_current[month]
+            + processed.npv_contributions_without_current[month]
+            + income
+            + contributions
+        )
 
         # Elasticity scaling of discretionary/legacy goals vs. the scheduled run.
         scale = expenses_scale_for_normal_run(
@@ -316,7 +335,8 @@ def simulate_monthly(
         )
 
         # Contributions + withdrawals (each draw clamped to the running balance).
-        avail = balance + income
+        available = balance + contributions + income
+        avail = available
         drawn_essential = np.minimum(avail, target_essential)
         avail = avail - drawn_essential
         drawn_discretionary = np.minimum(avail, target_discretionary)
@@ -325,7 +345,7 @@ def simulate_monthly(
         avail = avail - drawn_general
 
         requested = target_essential + target_discretionary + target_general
-        insufficient |= requested > (balance + income)
+        insufficient |= requested > available
 
         # Stock fraction from tpaw's separate savings-based carve, then rebalance.
         stock_fraction = _stock_fraction(

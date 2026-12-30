@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime
 
 import numpy as np
@@ -5,7 +6,15 @@ from core.models import DEFAULT_PERCENTILES
 from simulation.aggregate import build_public_result
 from simulation.composition import WealthBySource
 from simulation.diagnostics import empty_diagnostics
-from simulation.result import RAW_ARRAY_FIELDS, RawSimulationResult, ResolvedAssumptions
+from simulation.preprocess import ProcessedContributionSeries
+from simulation.result import (
+    RAW_ARRAY_FIELDS,
+    ContributionSeriesResult,
+    RawSimulationResult,
+    ResolvedAssumptions,
+)
+
+from .processed_fixtures import _flat_processed
 
 _NUM_RUNS = 3
 _MONTHS = 2
@@ -27,6 +36,10 @@ def _resolved_assumptions() -> ResolvedAssumptions:
         planning_preset="fixed",
         inflation_source="manual",
     )
+
+
+def _processed():
+    return _flat_processed(_MONTHS, starting_balance=0.0)
 
 
 def _composition() -> WealthBySource:
@@ -70,6 +83,7 @@ def test_build_public_result_reduces_each_array_field_along_runs():
         composition=composition,
         start_month=start_month,
         resolved_assumptions=_resolved_assumptions(),
+        processed=_processed(),
     )
 
     for field, raw_array in _RAW_ARRAYS.items():
@@ -96,6 +110,7 @@ def test_build_public_result_carries_resolved_assumptions() -> None:
         composition=_composition(),
         start_month=(2026, 1),
         resolved_assumptions=assumptions,
+        processed=_processed(),
     )
     assert result.resolved_assumptions == assumptions
 
@@ -109,6 +124,7 @@ def test_build_public_result_reuses_raw_diagnostics() -> None:
         composition=_composition(),
         start_month=(2026, 1),
         resolved_assumptions=_resolved_assumptions(),
+        processed=_processed(),
     )
 
     assert result.diagnostics is raw.diagnostics
@@ -124,9 +140,54 @@ def test_build_public_result_retains_per_run_total_withdrawals() -> None:
         composition=_composition(),
         start_month=(2026, 1),
         resolved_assumptions=_resolved_assumptions(),
+        processed=_processed(),
     )
 
     assert result.withdrawals_total_by_run is raw.withdrawals_total
     np.testing.assert_array_equal(
         result.withdrawals_total_by_run, _RAW_ARRAYS["withdrawals_total"]
     )
+
+
+def test_build_public_result_carries_processed_contributions() -> None:
+    requested = np.array([10.0, 20.0], dtype=np.float64)
+    actual = np.array([5.0, 15.0], dtype=np.float64)
+    processed = replace(
+        _processed(),
+        contributions=(
+            ProcessedContributionSeries(
+                row_index=0,
+                owner="person1",
+                funding="payroll",
+                destination_type="traditional_401k",
+                requested=requested,
+                actual=actual,
+            ),
+        ),
+        total_contributions=actual,
+        total_payroll_requested=requested,
+        total_payroll_actual=actual,
+    )
+
+    result = build_public_result(
+        _raw(),
+        percentiles=list(DEFAULT_PERCENTILES),
+        composition=_composition(),
+        start_month=(2026, 1),
+        resolved_assumptions=_resolved_assumptions(),
+        processed=processed,
+    )
+
+    assert result.contributions == (
+        ContributionSeriesResult(
+            row_index=0,
+            owner="person1",
+            funding="payroll",
+            destination_type="traditional_401k",
+            requested=requested,
+            actual=actual,
+        ),
+    )
+    np.testing.assert_array_equal(result.total_contributions, actual)
+    np.testing.assert_array_equal(result.total_payroll_requested, requested)
+    np.testing.assert_array_equal(result.total_payroll_actual, actual)

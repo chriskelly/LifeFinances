@@ -4,14 +4,17 @@ import logging
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+from typing import get_args
 
 from pydantic import ValidationError
 
+from core.contributions import migrate_legacy_deferrals
 from core.defaults import DEFAULT_PLAN_NAME, default_plan
 from core.models import Plan
 from core.paths import default_db_path
 from core.plan_names import copy_plan_name
 from core.settings_repository import SettingsRepository
+from core.streams import PersonId
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +29,24 @@ class PlanSummary:
 class UnloadablePlan:
     id: int
     message: str
+
+
+def _apply_legacy_deferral_migration(plan: Plan) -> Plan:
+    if not any(
+        job.annual_tax_deferred
+        for person in plan.household.people
+        for job in person.jobs
+    ):
+        return plan
+    migrated = migrate_legacy_deferrals(plan)
+    payload = migrated.model_dump()
+    for person_key in get_args(PersonId):
+        person = payload["household"].get(person_key)
+        if person is None:
+            continue
+        for job in person["jobs"]:
+            job["annual_tax_deferred"] = 0
+    return Plan.model_validate(payload)
 
 
 @dataclass
@@ -55,7 +76,7 @@ class PlanRepository:
         if row is None:
             return None
         try:
-            return Plan.model_validate_json(row[0])
+            return _apply_legacy_deferral_migration(Plan.model_validate_json(row[0]))
         except ValidationError as exc:
             logger.warning(
                 "Plan %s failed validation and cannot be loaded: %s", plan_id, exc

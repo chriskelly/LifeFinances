@@ -37,6 +37,10 @@ def test_run_simulation_returns_percentile_major_series():
     )
     assert result.withdrawals_total_by_run.dtype == np.float64
     assert result.wealth_job.shape == (result.horizon_months,)
+    assert result.contributions == ()
+    assert result.total_contributions.shape == (result.horizon_months,)
+    assert result.total_payroll_requested.shape == (result.horizon_months,)
+    assert result.total_payroll_actual.shape == (result.horizon_months,)
 
 
 def test_run_simulation_uses_plan_advanced_percentiles_when_kwarg_omitted():

@@ -42,7 +42,6 @@ def test_patch_jobs_adds_job_to_person1(
     data = {
         "jobs[0].label": expected_label,
         "jobs[0].annual_income": expected_income,
-        "jobs[0].annual_tax_deferred": "0",
         "jobs[0].annual_raise": "0",
         "jobs[0].social_security_eligible": "on",
         "jobs[0].start_kind": "now",
@@ -67,7 +66,6 @@ def test_patch_jobs_stores_whitespace_label_as_none(
         data={
             "jobs[0].label": "   ",
             "jobs[0].annual_income": "150000",
-            "jobs[0].annual_tax_deferred": "0",
             "jobs[0].annual_raise": "0",
             "jobs[0].social_security_eligible": "on",
             "jobs[0].start_kind": "now",
@@ -125,7 +123,6 @@ def test_patch_jobs_oversized_annual_income_returns_422_without_changing(
         f"{PLAN_JOBS}?plan={plan_id}&person=person1",
         data={
             "jobs[0].annual_income": "1e30",
-            "jobs[0].annual_tax_deferred": "0",
             "jobs[0].start_kind": "now",
             "jobs[0].end_kind": "none",
         },
@@ -136,41 +133,6 @@ def test_patch_jobs_oversized_annual_income_returns_422_without_changing(
     after = repo.get_by_id(plan_id)
     assert after is not None
     assert after.household.person1.jobs[0].annual_income == expected_income
-
-
-def test_patch_jobs_oversized_annual_tax_deferred_returns_422_without_changing(
-    client: TestClient, repo: PlanRepository, plan_id: int
-) -> None:
-    expected_income = Decimal("150000")
-    expected_deferred = Decimal("5000")
-    job_start = CalendarMonthBoundary(year=2010, month=1)
-    seeded = repo.get_by_id(plan_id)
-    assert seeded is not None
-    seeded.household.person1.jobs = [
-        Job(
-            annual_income=expected_income,
-            annual_tax_deferred=expected_deferred,
-            start=job_start,
-        )
-    ]
-    repo.save(plan_id, seeded)
-
-    response = client.patch(
-        f"{PLAN_JOBS}?plan={plan_id}&person=person1",
-        data={
-            "jobs[0].annual_income": "150000",
-            "jobs[0].annual_tax_deferred": "1e1000000",
-            "jobs[0].start_kind": "now",
-            "jobs[0].end_kind": "none",
-        },
-    )
-
-    assert response.status_code == 422
-    assert INVALID_CURRENCY_MESSAGE in response.text
-    after = repo.get_by_id(plan_id)
-    assert after is not None
-    assert after.household.person1.jobs[0].annual_income == expected_income
-    assert after.household.person1.jobs[0].annual_tax_deferred == expected_deferred
 
 
 def test_patch_jobs_empty_form_clears_jobs(
@@ -287,10 +249,8 @@ def test_editor_jobs_help_tooltips_and_pension_link(
 
     assert response.status_code == 200
     expected_copy = (
-        "Gross annual pay in today's dollars before tax-deferred contributions "
-        "and taxes. It grows by the annual raise while the job is active.",
-        "Annual pre-tax deferral from this job, such as trad 401(k) or 403(b) "
-        "contributions. Lowers taxable job income and cannot exceed annual income.",
+        "Gross annual pay in today's dollars before taxes. It grows by the "
+        "annual raise while the job is active.",
         "Expected annual raise above inflation while this job is active. Enter "
         "0% for flat real pay.",
         "Whether this job's earnings count toward Social Security benefits and "
@@ -316,7 +276,6 @@ def test_editor_jobs_help_tooltips_and_pension_link(
     )
     for label in (
         "Annual income",
-        "Annual tax-deferred",
         "Annual raise (above inflation)",
         "Social Security eligible",
         "Remaining fraction",
@@ -363,6 +322,58 @@ def test_editor_jobs_pension_dropdown_defaults_to_none(
     assert f">{forms.PENSION_NONE_LABEL}</option>" in response.text
     assert f'value="{forms.PENSION_CALSTRS_2_AT_62}"' in response.text
     assert f">{forms.PENSION_CALSTRS_2_AT_62_LABEL}</option>" in response.text
+
+
+def test_editor_jobs_hides_legacy_annual_tax_deferred(
+    client: TestClient, plan_id: int
+) -> None:
+    response = client.get(f"{EDITOR_JOBS}?plan={plan_id}")
+
+    assert response.status_code == 200
+    assert "annual_tax_deferred" not in response.text
+    assert "Annual tax-deferred" not in response.text
+
+
+def test_patch_jobs_ignores_legacy_annual_tax_deferred_and_keeps_contribution(
+    client: TestClient, repo: PlanRepository, plan_id: int
+) -> None:
+    expected_income = Decimal("120000")
+    job_start = CalendarMonthBoundary(year=2020, month=1)
+    seeded = repo.get_by_id(plan_id)
+    assert seeded is not None
+    seeded.household.person1.jobs = [
+        Job(
+            label="Engineer",
+            annual_income=expected_income,
+            annual_tax_deferred=Decimal("5000"),
+            start=job_start,
+        )
+    ]
+    repo.save(plan_id, seeded)
+    response = client.patch(
+        f"{PLAN_JOBS}?plan={plan_id}&person=person1",
+        data={
+            "jobs[0].label": "Engineer",
+            "jobs[0].annual_income": "120000",
+            "jobs[0].annual_tax_deferred": "9999",
+            "jobs[0].start_kind": "calendar_month",
+            "jobs[0].start_year": "2020",
+            "jobs[0].start_month": "1",
+            "jobs[0].end_kind": "none",
+            "jobs[0].social_security_eligible": "on",
+        },
+    )
+
+    assert response.status_code == 200
+    after = repo.get_by_id(plan_id)
+    assert after is not None
+    assert after.household.person1.jobs[0].annual_tax_deferred == Decimal(0)
+    assert len(after.portfolio.contributions) == 1
+    migrated = after.portfolio.contributions[0]
+    assert migrated.label == "Engineer"
+    assert migrated.annual_amount == Decimal("5000")
+    assert migrated.funding == "payroll"
+    assert migrated.destination_type == "traditional_401k"
 
 
 def test_editor_jobs_renders_collapsible_job_and_sabbatical_rows(
@@ -608,7 +619,6 @@ def test_patch_jobs_preserves_cent_income_when_usd_display_is_echoed(
         f"jobs[0].{forms.EXISTING_INDEX}": "0",
         "jobs[0].label": "Keep cents",
         "jobs[0].annual_income": format_usd(stored_income),
-        "jobs[0].annual_tax_deferred": format_usd(Decimal(0)),
         "jobs[0].start_kind": "calendar_month",
         "jobs[0].start_year": "2010",
         "jobs[0].start_month": "1",
@@ -645,7 +655,6 @@ def test_patch_jobs_preserves_cent_incomes_across_stale_existing_index_after_del
             f"jobs[1].{forms.EXISTING_INDEX}": "1",
             "jobs[1].label": "Kept A",
             "jobs[1].annual_income": format_usd(first_income),
-            "jobs[1].annual_tax_deferred": format_usd(Decimal(0)),
             "jobs[1].start_kind": "calendar_month",
             "jobs[1].start_year": "2010",
             "jobs[1].start_month": "1",
@@ -653,7 +662,6 @@ def test_patch_jobs_preserves_cent_incomes_across_stale_existing_index_after_del
             f"jobs[2].{forms.EXISTING_INDEX}": "2",
             "jobs[2].label": "Kept B",
             "jobs[2].annual_income": format_usd(second_income),
-            "jobs[2].annual_tax_deferred": format_usd(Decimal(0)),
             "jobs[2].start_kind": "calendar_month",
             "jobs[2].start_year": "2010",
             "jobs[2].start_month": "1",
@@ -942,7 +950,6 @@ def test_editor_jobs_orders_label_start_end_annual_pension_then_sabbaticals(
         "jobs[0].start_kind",
         "jobs[0].end_kind",
         "jobs[0].annual_income",
-        "jobs[0].annual_tax_deferred",
         "jobs[0].annual_raise",
         "jobs[0].social_security_eligible",
         "jobs[0].pension",

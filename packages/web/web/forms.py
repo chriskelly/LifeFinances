@@ -363,10 +363,6 @@ def _job_from_row(
                 boundaries.row_scalar(row, "annual_income", "0"),
                 previous=previous.annual_income if previous else None,
             ),
-            "annual_tax_deferred": parse_usd(
-                boundaries.row_scalar(row, "annual_tax_deferred", "0"),
-                previous=previous.annual_tax_deferred if previous else None,
-            ),
             "annual_raise": parse_percent(
                 boundaries.row_scalar(row, "annual_raise", "0%")
             ),

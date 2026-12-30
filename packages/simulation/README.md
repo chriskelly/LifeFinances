@@ -9,7 +9,7 @@ of how a plan flows through the engine — read it before diving into the source
 ## The pipeline
 
 ```
-domain.build_monthly_cashflows(plan)        # Decimal net income/taxes per month
+domain.build_monthly_cashflows(plan)        # Decimal net income/taxes & contributions per month
         │  (→ float64 at the boundary)
         ▼
 preprocess(plan)
@@ -38,11 +38,16 @@ assumption snapshot without the pipeline's later stages; see
 ## Stage by stage
 
 **Domain cashflows.** Everything starts with `domain.build_monthly_cashflows`,
-which produces a month-by-month schedule of net income and taxes as exact
-`Decimal` values, independent of any simulation concerns. The engine converts
-these to `float64` the moment they cross into simulation code — Decimal
-precision matters for tax/income logic, but the downstream math is array-oriented
-and needs floating point performance.
+which produces a month-by-month schedule of net income, taxes, and contribution
+series as exact `Decimal` values, independent of any simulation concerns. The
+engine converts these to `float64` the moment they cross into simulation code —
+Decimal precision matters for tax/income logic, but the downstream math is
+array-oriented and needs floating point performance. `net_cashflow` is
+spendable cash after taxes and actual contributions; payroll and savings
+contribution rows also produce requested/actual series plus monthly totals
+(`total_contributions`, `total_payroll_requested`, `total_payroll_actual`).
+Contributions allocate pre-spending surplus and do not reduce the spending
+plan; left-over surplus stays in spendable `net_cashflow`.
 
 **Inflation and the shift to real terms.** Domain job, Social Security, and
 pension cashflows are already in *today's dollars* (real): a job's
@@ -106,9 +111,11 @@ the equations.
 
 **Backward NPV pass.** Before the forward simulation can run, the engine needs
 to know, at every month, the net present value of all *future* cashflows and
-goals from that point to the end of the horizon. This is computed with a
-backward pass over the months (starting from the end and working back), and it
-also produces `cumulative_1_plus_g_over_1_plus_r` — a cumulative discount factor
+goals from that point to the end of the horizon. Income (`income_real`, spendable
+after contributions) and contributions (`total_contributions`) get separate
+future NPVs, `npv_income_without_current` and
+`npv_contributions_without_current`; `ProcessedPlan` carries both. The pass
+produces `cumulative_1_plus_g_over_1_plus_r` — a cumulative discount factor
 used to amortize the general spending pool evenly (with the Merton tilt) across
 the remaining months. This pass is vectorized across runs but is inherently
 sequential across months, since each month's NPV depends on the next month's.
@@ -117,8 +124,8 @@ sequential across months, since each month's NPV depends on the next month's.
 For each month, in order:
 
 1. **Wealth** is computed as the current savings balance, plus the NPV of all
-   future income (excluding the current month), plus the current month's
-   income.
+   future spendable income and contributions (excluding the current month), plus
+   the current month's income and actual contributions.
 2. From that wealth, the engine withdraws — in order — the NPV of essential
    spending, then the NPV of discretionary spending (scaled), then the NPV of
    the legacy goal (scaled). Whatever remains is the **general** spending pool.
@@ -138,11 +145,15 @@ For each month, in order:
    pool divided by the cumulative discount factor from the NPV pass, i.e.
    amortized evenly (with tilt) across the remaining horizon. There is no
    ceiling or floor on general spending in this port.
-5. **Contributions and withdrawals** are applied to the savings balance: income
-   for the month is added as a contribution, and the target withdrawals are
-   subtracted. If the portfolio cannot cover everything, withdrawals are
-   clamped to what's available and the run is flagged as having had
-   insufficient funds for that month.
+5. **Contributions and withdrawals** are applied to the savings balance: the
+   month's actual contributions are added before withdrawals, along with
+   `income_real`; target withdrawals are subtracted. Spending targets are the
+   original plan's targets (contributions do not reduce them); if contributions
+   plus spending exceed income, withdrawals cover the shortfall. If the
+   portfolio cannot cover everything, withdrawals are clamped to what's
+   available (including contributions) and the run is flagged as having had
+   insufficient funds for that month. The engine keeps one balance and does not
+   allocate by destination buckets.
 6. **Stock allocation** for the savings portfolio (as opposed to the
    theoretical whole-portfolio allocation from Merton's formula) is derived by
    comparing the stock-target implied by the general/discretionary/legacy pools
@@ -170,7 +181,13 @@ API. One exception carries path-level detail into the public result:
 reference (`num_runs × horizon_months`, float64, real dollars); treat it as
 read-only. It is not percentile-reduced, and it never reaches a JSON series
 because it is absent from `PUBLIC_ARRAY_FIELDS` (which is also the
-`/api/result/series` whitelist). Wealth
+`/api/result/series` whitelist). Public results also expose contribution
+diagnostics: `contributions` is a tuple of per-row fixed-path series
+(`row_index`, `owner`, `funding`, `destination_type`, `requested`, `actual`
+arrays) matching `ProcessedPlan.contributions`, and `total_contributions`,
+`total_payroll_requested`, and `total_payroll_actual` are fixed-path monthly
+horizon arrays in `HORIZON_ARRAY_FIELDS`/`PUBLIC_ARRAY_FIELDS` served by
+`/api/result/series` without a percentile. Wealth
 composition bands (job, Social Security, pension, manual income — tax-prorated
 remaining NPV at each month) are attached for stacked total-portfolio charts in
 the web charts UI.
@@ -184,10 +201,18 @@ deterministic expected run — not a percentile of the MC carve. Diagnostics
 `diagnostics` blob from that run (`build_public_result` assigns
 `diagnostics=raw.diagnostics`). Diagnostics also carry the expected path's
 monthly post-tax income as real per-month **flows** (not present values):
-the `net_income_total` flow equals `ProcessedPlan.income_real`; the four
-`net_income_job` / `net_income_social_security` / `net_income_pension` /
-`net_income_manual` flows sum to it where total gross income is positive. Both
-are distinct from the `income_npv` / `wealth_*` present values.
+`net_income_total = income_real + total_contributions` (total post-tax inflow
+before contribution routing); the four `net_income_job` /
+`net_income_social_security` / `net_income_pension` / `net_income_manual` flows
+sum to it where total gross income is positive. `income_npv` is the combined
+present value of future spendable income plus future contributions excluding
+the current month, and `wealth_base = savings_balance + income_npv`; the
+composition reconciliation is
+`Σ wealth bands[m] = npv_income_without_current[m] +
+npv_contributions_without_current[m] + income_real[m] + total_contributions[m]`
+where total gross is positive. `ProcessedPlan` keeps the income/contribution
+NPV split internal; public diagnostics expose only the combined future-inflow
+`income_npv`.
 
 ## Merton's formula
 

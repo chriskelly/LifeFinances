@@ -109,7 +109,6 @@ def _job_field_boxes(
         ":scope > .row-fields > div.boundary-field:has(select[name$='.start_kind'])",
         ":scope > .row-fields > div.boundary-field:has(select[name$='.end_kind'])",
         ":scope > .row-fields > div.field-with-help:has(input[name$='.annual_income'])",
-        ":scope > .row-fields > div.field-with-help:has(input[name$='.annual_tax_deferred'])",
         ":scope > .row-fields > div.field-with-help:has(input[name$='.annual_raise'])",
         ":scope > .row-fields > div.field-with-help:has(input[name$='.social_security_eligible'])",
         ":scope > .row-fields > div.field-with-help:has(select[name$='.pension'])",

@@ -339,7 +339,7 @@ def test_contribution_owner_is_not_checked_against_household() -> None:
     assert plan.portfolio.contributions[0].owner == "person2"
 
 
-def test_repository_round_trip_preserves_contributions_order_and_legacy_field(
+def test_repository_round_trip_preserves_contributions_order_and_migrates_legacy_field(
     repo: PlanRepository,
 ) -> None:
     plan_id, _ = repo.get_or_create_default()
@@ -375,22 +375,111 @@ def test_repository_round_trip_preserves_contributions_order_and_legacy_field(
     reloaded = repo.get_by_id(plan_id)
 
     assert reloaded is not None
-    assert reloaded.portfolio.contributions == rows
     assert [row.label for row in reloaded.portfolio.contributions] == [
         "401(k)",
         "Roth",
+        None,
     ]
-    assert reloaded.household.person1.jobs[0].annual_tax_deferred == Decimal("20_000")
+    assert reloaded.portfolio.contributions[:2] == rows
+    migrated = reloaded.portfolio.contributions[2]
+    assert migrated.owner == "person1"
+    assert migrated.funding == "payroll"
+    assert migrated.destination_type == "traditional_401k"
+    assert migrated.annual_amount == Decimal("20_000")
+    assert len(reloaded.portfolio.accounts) == 2
+    assert reloaded.household.person1.jobs[0].annual_tax_deferred == Decimal(0)
 
 
-def test_stored_plan_without_contributions_key_loads_with_empty_list(
+def test_repository_save_after_load_persists_migrated_contributions_without_duplicates(
+    repo: PlanRepository,
+) -> None:
+    plan_id, _ = repo.get_or_create_default()
+    plan = make_plan(
+        person1_jobs=[
+            make_job(
+                label="Engineer",
+                annual_income=Decimal("120_000"),
+                annual_tax_deferred=Decimal("20_000"),
+            )
+        ]
+    )
+    repo.save(plan_id, plan)
+
+    first_load = repo.get_by_id(plan_id)
+    assert first_load is not None
+    repo.save(plan_id, first_load)
+    second_load = repo.get_by_id(plan_id)
+
+    assert second_load is not None
+    assert len(first_load.portfolio.contributions) == 1
+    assert second_load.portfolio.contributions == first_load.portfolio.contributions
+    assert len(second_load.portfolio.accounts) == 1
+    assert second_load.household.person1.jobs[0].annual_tax_deferred == Decimal(0)
+
+
+def test_stored_plan_without_contributions_key_loads_migrated_row_and_leaves_db_unchanged(
+    repo: PlanRepository,
+) -> None:
+    plan = make_plan(
+        person1_jobs=[
+            make_job(
+                label="Engineer",
+                annual_income=Decimal("120_000"),
+                annual_tax_deferred=Decimal("20_000"),
+            )
+        ]
+    )
+    payload = plan.model_dump(mode="json")
+    del payload["portfolio"]["contributions"]
+    raw_json = json.dumps(payload)
+    conn = sqlite3.connect(repo.db_path)
+    try:
+        cur = conn.execute(
+            "INSERT INTO plans (name, data) VALUES (?, ?)",
+            ("Legacy", raw_json),
+        )
+        conn.commit()
+        plan_id = cur.lastrowid
+    finally:
+        conn.close()
+    assert plan_id is not None
+
+    loaded = repo.load_plan(plan_id)
+
+    assert isinstance(loaded, Plan)
+    assert loaded.household.person1.jobs[0].annual_tax_deferred == Decimal(0)
+    assert len(loaded.portfolio.contributions) == 1
+    migrated = loaded.portfolio.contributions[0]
+    assert migrated.label == "Engineer"
+    assert migrated.annual_amount == Decimal("20_000")
+    assert migrated.destination_type == "traditional_401k"
+    assert migrated.funding == "payroll"
+    assert loaded.portfolio.accounts == [
+        make_account(account_type="traditional_401k", owner="person1")
+    ]
+    conn = sqlite3.connect(repo.db_path)
+    try:
+        stored = conn.execute(
+            "SELECT data FROM plans WHERE id = ?", (plan_id,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    stored_payload = json.loads(stored)
+    assert (
+        stored_payload["household"]["person1"]["jobs"][0]["annual_tax_deferred"]
+        == "20000"
+    )
+    assert "contributions" not in stored_payload["portfolio"]
+
+
+def test_stored_plan_without_contributions_key_and_no_legacy_deferral_loads_empty(
     repo: PlanRepository,
 ) -> None:
     plan = make_plan(
         person1_jobs=[
             make_job(
                 annual_income=Decimal("120_000"),
-                annual_tax_deferred=Decimal("20_000"),
+                annual_tax_deferred=Decimal("0"),
             )
         ]
     )
@@ -412,7 +501,47 @@ def test_stored_plan_without_contributions_key_loads_with_empty_list(
 
     assert isinstance(loaded, Plan)
     assert loaded.portfolio.contributions == []
-    assert loaded.household.person1.jobs[0].annual_tax_deferred == Decimal("20_000")
+    assert loaded.portfolio.accounts == []
+    assert loaded.household.person1.jobs[0].annual_tax_deferred == Decimal(0)
+
+
+def test_migration_validation_failure_returns_unloadable_without_touching_db(
+    repo: PlanRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = make_plan(
+        person1_jobs=[
+            make_job(
+                annual_income=Decimal("120_000"),
+                annual_tax_deferred=Decimal("20_000"),
+            )
+        ]
+    )
+    plan_id, _ = repo.get_or_create_default()
+    repo.save(plan_id, plan)
+
+    def _broken_migration(plan: Plan) -> Plan:
+        return Plan.model_validate({"name": "invalid"})
+
+    monkeypatch.setattr("core.repository.migrate_legacy_deferrals", _broken_migration)
+
+    loaded = repo.load_plan(plan_id)
+
+    assert not isinstance(loaded, Plan)
+    assert loaded is not None
+    assert loaded.id == plan_id
+    stored = repo.get_by_id(plan_id)
+    assert stored is None
+    conn = sqlite3.connect(repo.db_path)
+    try:
+        raw = conn.execute(
+            "SELECT data FROM plans WHERE id = ?", (plan_id,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert (
+        json.loads(raw)["household"]["person1"]["jobs"][0]["annual_tax_deferred"]
+        == "20000"
+    )
 
 
 def test_migration_maps_each_nonzero_deferral_to_a_payroll_row() -> None:

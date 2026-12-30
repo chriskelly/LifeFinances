@@ -32,12 +32,8 @@ SS_TRUST_FACTOR_HELP = (
 
 # Jobs
 JOB_ANNUAL_INCOME_HELP = (
-    "Gross annual pay in today's dollars before tax-deferred contributions "
-    "and taxes. It grows by the annual raise while the job is active."
-)
-JOB_ANNUAL_TAX_DEFERRED_HELP = (
-    "Annual pre-tax deferral from this job, such as trad 401(k) or 403(b) "
-    "contributions. Lowers taxable job income and cannot exceed annual income."
+    "Gross annual pay in today's dollars before taxes. It grows by the annual "
+    "raise while the job is active."
 )
 JOB_ANNUAL_RAISE_HELP = (
     "Expected annual raise above inflation while this job is active. Enter "

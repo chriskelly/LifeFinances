@@ -210,13 +210,16 @@ def test_indexed_annual_earnings_indexes_history_but_not_future_real_income() ->
 
 def _zero_job_income(horizon: int) -> JobIncomeProjection:
     zeroes = [Decimal("0.00")] * horizon
-    person = PersonJobIncome(gross=zeroes, ss_covered_gross=zeroes, tax_deferred=zeroes)
+    person = PersonJobIncome(gross=zeroes, ss_covered_gross=zeroes)
     return JobIncomeProjection(
         person1=person,
         person2=person,
         total_gross=zeroes,
         total_ss_covered_gross=zeroes,
-        total_tax_deferred=zeroes,
+        payroll_contributions=[],
+        total_payroll_requested=zeroes,
+        total_payroll_actual=zeroes,
+        total_pre_tax_payroll=zeroes,
     )
 
 

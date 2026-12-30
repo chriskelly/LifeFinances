@@ -118,13 +118,14 @@ def real_net_income_by_source(
     and pension, so they are not deflated. Taxes are computed on that real income
     with a constant real bracket set and pass through too — except that a manual
     stream declared nominal is taxed on its nominal face amount, which this
-    split does not re-base. The four returned flows sum to the real net cashflow
-    (gross income plus domain-signed taxes), with each month's tax prorated by
-    gross share — exactly where that month's total gross income is positive; in
-    a zero-gross month `prorate_net_income_by_source` yields zero flows and any
-    residual tax is not attributed. The manual flow honors each stream's own
-    real/nominal basis via `manual_stream_basis_adjustment`. Shared by
-    `wealth_by_income_source` and `build_diagnostics`.
+    split does not re-base. The four returned flows sum to the real post-tax
+    inflow (`gross income plus domain-signed taxes`, equal to `income_real +
+    total_contributions` after the manual adjustment), with each month's tax
+    prorated by gross share — exactly where that month's total gross income is
+    positive; in a zero-gross month `prorate_net_income_by_source` yields zero
+    flows and any residual tax is not attributed. The manual flow honors each
+    stream's own real/nominal basis via `manual_stream_basis_adjustment`. Shared
+    by `wealth_by_income_source` and `build_diagnostics`.
     """
     prorated = prorate_net_income_by_source(
         gross_job=gross_job,

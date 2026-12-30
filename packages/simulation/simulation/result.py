@@ -4,6 +4,8 @@ from datetime import date, datetime
 from typing import Any, Literal
 
 import numpy as np
+from core.accounts import AccountType, Owner
+from core.contributions import FundingSource
 from core.models import PlanningPreset
 from pydantic import BaseModel, ConfigDict, model_validator
 
@@ -30,6 +32,9 @@ HORIZON_ARRAY_FIELDS = (
     "wealth_social_security",
     "wealth_pension",
     "wealth_manual",
+    "total_contributions",
+    "total_payroll_requested",
+    "total_payroll_actual",
 )
 
 PUBLIC_ARRAY_FIELDS = (
@@ -128,6 +133,22 @@ def build_resolved_assumptions(
     )
 
 
+class ContributionSeriesResult(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    row_index: int
+    owner: Owner
+    funding: FundingSource
+    destination_type: AccountType
+    requested: np.ndarray
+    actual: np.ndarray
+
+    def __eq__(self, other: Any) -> bool:
+        if not isinstance(other, ContributionSeriesResult):
+            return NotImplemented
+        return eq_ndarray_model(self, other, array_fields=("requested", "actual"))
+
+
 class SimulationResult(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -149,6 +170,10 @@ class SimulationResult(BaseModel):
     wealth_social_security: np.ndarray
     wealth_pension: np.ndarray
     wealth_manual: np.ndarray
+    contributions: tuple[ContributionSeriesResult, ...]
+    total_contributions: np.ndarray
+    total_payroll_requested: np.ndarray
+    total_payroll_actual: np.ndarray
     num_runs_insufficient: int
     diagnostics: SimulationDiagnostics
     resolved_assumptions: ResolvedAssumptions
@@ -162,6 +187,7 @@ class SimulationResult(BaseModel):
 
 
 __all__ = [
+    "ContributionSeriesResult",
     "InflationSource",
     "HORIZON_ARRAY_FIELDS",
     "PUBLIC_ARRAY_FIELDS",

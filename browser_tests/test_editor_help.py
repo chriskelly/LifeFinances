@@ -374,6 +374,7 @@ def test_cloned_job_row_tooltips_and_geometry(editor_page: Page) -> None:
     row.locator("select[name$='.pension']").select_option("calstrs_2_at_62")
     service_help = help_tip(scope=row, label="Service start")
     service_button = service_help.locator("> summary")
+    service_button.scroll_into_view_if_needed()
     service_before = [labels.nth(i).bounding_box() for i in range(labels.count())]
     service_button.click()
     service_bubble = service_help.locator(".help-tip-bubble")

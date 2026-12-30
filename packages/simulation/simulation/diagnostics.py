@@ -65,9 +65,12 @@ class SimulationDiagnostics(BaseModel):
     - Savings carve (post-withdrawal, without-current NPVs): `savings_balance`
       through `expected_savings_stock_fraction` (reserves, pools, stocks target,
       and the planning savings-portfolio stock fraction).
-    - Monthly net-income flows (post-tax, real): `net_income_total` and the
-      `net_income_job` / `net_income_social_security` / `net_income_pension` /
-      `net_income_manual` breakdown. Flows, not present values.
+    - Monthly post-tax inflows (real, flows not present values):
+      `net_income_total = income_real + total_contributions` (spendable income
+      plus contributions before routing) and the `net_income_job` /
+      `net_income_social_security` / `net_income_pension` /
+      `net_income_manual` breakdown. `income_npv` is the combined future
+      spendable-income plus contribution NPV excluding the current month.
 
     `rra_by_month` / `stock_allocation_total_portfolio` / `legacy_stock_allocation`
     are detached copies of preprocess Merton inputs (inf RRA → sentinel).
@@ -169,7 +172,10 @@ def build_diagnostics(
         expected_savings_stock_fraction=np.asarray(
             expected_savings_stock_fraction, dtype=np.float64
         ).copy(),
-        net_income_total=np.asarray(processed.income_real, dtype=np.float64).copy(),
+        net_income_total=np.asarray(
+            processed.income_real + processed.total_contributions,
+            dtype=np.float64,
+        ).copy(),
         net_income_job=np.asarray(real_nets.job, dtype=np.float64).copy(),
         net_income_social_security=np.asarray(
             real_nets.social_security, dtype=np.float64

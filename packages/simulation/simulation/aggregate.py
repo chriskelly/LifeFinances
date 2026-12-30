@@ -3,8 +3,10 @@ from __future__ import annotations
 import numpy as np
 
 from simulation.composition import WealthBySource
+from simulation.preprocess import ProcessedPlan
 from simulation.result import (
     RAW_ARRAY_FIELDS,
+    ContributionSeriesResult,
     RawSimulationResult,
     ResolvedAssumptions,
     SimulationResult,
@@ -27,8 +29,20 @@ def build_public_result(
     composition: WealthBySource,
     start_month: tuple[int, int],
     resolved_assumptions: ResolvedAssumptions,
+    processed: ProcessedPlan,
 ) -> SimulationResult:
     reduced = _percentile_arrays(raw, percentiles=percentiles)
+    contributions = tuple(
+        ContributionSeriesResult(
+            row_index=series.row_index,
+            owner=series.owner,
+            funding=series.funding,
+            destination_type=series.destination_type,
+            requested=series.requested,
+            actual=series.actual,
+        )
+        for series in processed.contributions
+    )
     return SimulationResult(
         ran_at=raw.ran_at,
         horizon_months=raw.horizon_months,
@@ -46,6 +60,10 @@ def build_public_result(
         wealth_social_security=composition.social_security,
         wealth_pension=composition.pension,
         wealth_manual=composition.manual,
+        contributions=contributions,
+        total_contributions=processed.total_contributions,
+        total_payroll_requested=processed.total_payroll_requested,
+        total_payroll_actual=processed.total_payroll_actual,
         num_runs_insufficient=raw.num_runs_insufficient,
         diagnostics=raw.diagnostics,
         resolved_assumptions=resolved_assumptions,

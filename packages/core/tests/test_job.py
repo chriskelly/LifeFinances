@@ -102,8 +102,15 @@ def test_plan_with_jobs_round_trips_through_repository(repo: PlanRepository) -> 
     reloaded = repo.get_by_id(plan_id)
 
     assert reloaded is not None
-    assert reloaded.household.person1.jobs == plan.household.person1.jobs
+    expected_job = job.model_copy(update={"annual_tax_deferred": Decimal(0)})
+    assert reloaded.household.person1.jobs == [expected_job]
     assert reloaded.household.person1.jobs[0].annual_income == annual_income
+    assert len(reloaded.portfolio.contributions) == 1
+    migrated = reloaded.portfolio.contributions[0]
+    assert migrated.label == "Engineer"
+    assert migrated.annual_amount == Decimal("23000")
+    assert migrated.funding == "payroll"
+    assert migrated.destination_type == "traditional_401k"
 
 
 def test_overlapping_sabbatical_windows_rejected() -> None:

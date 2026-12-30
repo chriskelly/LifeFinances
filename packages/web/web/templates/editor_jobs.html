@@ -40,10 +40,6 @@
       {{ field_help.help("Annual income", editor_help.JOB_ANNUAL_INCOME_HELP) }}
     </div>
     <div class="field-with-help">
-      <label>Annual tax-deferred <input type="text" inputmode="decimal" class="currency-input" name="jobs[{{ index }}].annual_tax_deferred" value="{{ (job.annual_tax_deferred if job else 0)|usd }}"></label>
-      {{ field_help.help("Annual tax-deferred", editor_help.JOB_ANNUAL_TAX_DEFERRED_HELP) }}
-    </div>
-    <div class="field-with-help">
       <label>Annual raise (above inflation) <input type="text" inputmode="decimal" class="percent-input" name="jobs[{{ index }}].annual_raise" value="{{ (job.annual_raise if job else 0)|percent }}"></label>
       {{ field_help.help("Annual raise (above inflation)", editor_help.JOB_ANNUAL_RAISE_HELP) }}
     </div>

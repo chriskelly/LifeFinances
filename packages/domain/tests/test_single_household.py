@@ -54,7 +54,9 @@ def test_job_income_omits_absent_partner_and_totals_equal_person1() -> None:
     assert projection.person2 is None
     assert projection.total_gross == projection.person1.gross
     assert projection.total_ss_covered_gross == projection.person1.ss_covered_gross
-    assert projection.total_tax_deferred == projection.person1.tax_deferred
+    assert (
+        projection.total_payroll_actual == [Decimal("0.00")] * timeline.horizon_months
+    )
 
 
 def _single_ss_plan() -> Plan:

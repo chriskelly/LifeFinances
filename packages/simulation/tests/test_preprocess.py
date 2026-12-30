@@ -3,14 +3,18 @@ from decimal import Decimal
 
 import numpy as np
 import pytest
+from core.accounts import Account
+from core.contributions import Contribution
 from core.defaults import default_plan
 from core.job import Job
-from core.models import Household, InflationConfig, PersonHousehold, Plan
+from core.models import Household, InflationConfig, PersonHousehold, Plan, Portfolio
 from core.streams import CalendarMonthBoundary, TimedStream
 from simulation.market_data.inflation import annual_to_monthly
 from simulation.mertons import effective_mertons
 from simulation.preprocess import ProcessedPlan, preprocess
 from simulation.risk import risk_tolerance_to_rra, rra_by_month
+
+from domain import build_monthly_cashflows
 
 
 def _spending_plan(*, streams: list[TimedStream], annual_inflation: Decimal):
@@ -212,11 +216,17 @@ def test_preprocess_shapes_and_basic_invariants():
     months = processed.months
     assert isinstance(processed, ProcessedPlan)
     assert processed.income_real.shape == (months,)
+    assert processed.total_contributions.shape == (months,)
+    assert processed.total_payroll_requested.shape == (months,)
+    assert processed.total_payroll_actual.shape == (months,)
+    assert processed.contributions == ()
     assert processed.essential_real.shape == (months,)
     assert processed.discretionary_real.shape == (months,)
     assert processed.stock_allocation_total_portfolio.shape == (months,)
     assert processed.spending_tilt.shape == (months,)
     assert processed.cumulative_1_plus_g_over_1_plus_r.shape == (months,)
+    assert processed.npv_income_without_current.shape == (months,)
+    assert processed.npv_contributions_without_current.shape == (months,)
     # Allocation is a fraction in [0, 1].
     assert np.all(processed.stock_allocation_total_portfolio >= 0.0)
     assert np.all(processed.stock_allocation_total_portfolio <= 1.0)
@@ -225,6 +235,86 @@ def test_preprocess_shapes_and_basic_invariants():
     assert processed.gross_pension.shape == (months,)
     assert processed.gross_manual.shape == (months,)
     assert processed.taxes.shape == (months,)
+
+
+def _contribution_plan() -> Plan:
+    base = default_plan()
+    today = date(2026, 1, 1)
+    start = CalendarMonthBoundary(year=today.year, month=today.month)
+    job = Job(
+        annual_income=Decimal("120_000"),
+        start=start,
+        social_security_eligible=False,
+    )
+    account = Account(
+        account_type="traditional_401k",
+        owner="person1",
+        balance=Decimal(0),
+        basis=Decimal(0),
+    )
+    contribution = Contribution(
+        annual_amount=Decimal("12_000"),
+        destination_type="traditional_401k",
+        owner="person1",
+        funding="payroll",
+    )
+    return Plan(
+        name="Contribution Plan",
+        household=Household(
+            person1=PersonHousehold(
+                birth_month=base.household.person1.birth_month,
+                birth_year=base.household.person1.birth_year,
+                max_age_years=base.household.person1.max_age_years,
+                jobs=[job],
+            )
+        ),
+        portfolio=Portfolio(
+            current_savings_balance=Decimal("100_000"),
+            accounts=[account],
+            contributions=[contribution],
+        ),
+    )
+
+
+def test_preprocess_maps_contribution_series_and_split_npv() -> None:
+    plan = _contribution_plan()
+    today = date(2026, 1, 1)
+
+    processed = preprocess(plan, today=today)
+    cashflows = build_monthly_cashflows(plan, today=today)
+
+    assert processed.income_real[0] == pytest.approx(float(cashflows.net_cashflow[0]))
+    assert processed.total_contributions[0] == pytest.approx(
+        float(cashflows.total_contributions[0])
+    )
+    assert processed.total_payroll_requested[0] == pytest.approx(1000.0)
+    assert processed.total_payroll_actual[0] == pytest.approx(1000.0)
+    assert len(processed.contributions) == 1
+    series = processed.contributions[0]
+    assert series.row_index == 0
+    assert series.owner == "person1"
+    assert series.funding == "payroll"
+    assert series.destination_type == "traditional_401k"
+    assert series.requested[0] == pytest.approx(1000.0)
+    assert series.actual[0] == pytest.approx(1000.0)
+    assert series.requested.shape == (processed.months,)
+    assert series.actual.shape == (processed.months,)
+
+    one_over = 1.0 / (1.0 + processed.monthly_planning_bonds)
+    expected_income_npv = sum(
+        processed.income_real[k] * one_over**k for k in range(1, processed.months)
+    )
+    expected_contribution_npv = sum(
+        processed.total_contributions[k] * one_over**k
+        for k in range(1, processed.months)
+    )
+    assert processed.npv_contributions_without_current[0] > 0.0
+    assert processed.npv_income_without_current[0] == pytest.approx(
+        expected_income_npv, rel=1e-9, abs=1e-9
+    )
+    assert processed.npv_contributions_without_current[0] == pytest.approx(
+        expected_contribution_npv, rel=1e-9, abs=1e-9
+    )
 
 
 def test_legacy_npv_zero_when_no_legacy_target():

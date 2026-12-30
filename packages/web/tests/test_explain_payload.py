@@ -812,3 +812,38 @@ def test_series_range_on_empty_horizon_has_no_bounds() -> None:
     assert failure.month_bounds is None
     assert "min" not in failure.body()
     assert "max" not in failure.body()
+
+
+@pytest.mark.parametrize(
+    "series",
+    ["total_contributions", "total_payroll_requested", "total_payroll_actual"],
+)
+def test_contribution_total_horizon_series_values_and_slices(series: str) -> None:
+    result = _result()
+    expected = getattr(result, series)
+    assert expected[0] != expected[1]
+
+    full = series_payload(
+        scoped=_scoped(result),
+        series=series,
+        month=None,
+        percentile=None,
+    )
+    single = series_payload(
+        scoped=_scoped(result),
+        series=series,
+        month=1,
+        percentile=None,
+    )
+    ranged = series_payload(
+        scoped=_scoped(result),
+        series=series,
+        month=None,
+        percentile=None,
+        month_from=1,
+        month_to=2,
+    )
+
+    assert full["rows"] == [{"percentile": None, "values": expected.tolist()}]
+    assert single["rows"] == [{"percentile": None, "values": [expected[1]]}]
+    assert ranged["rows"] == [{"percentile": None, "values": expected[1:3].tolist()}]

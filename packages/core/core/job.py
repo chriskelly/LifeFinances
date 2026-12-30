@@ -40,6 +40,7 @@ class FormulaPension(BaseModel):
 class Job(BaseModel):
     label: str | None = None
     annual_income: Decimal = Field(ge=0)
+    # Deprecated stored-plan input; migrated to payroll contributions on load.
     annual_tax_deferred: Decimal = Field(default=Decimal(0), ge=0)
     annual_raise: Decimal = Decimal(0)
     start: Boundary

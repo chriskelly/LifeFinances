@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from simulation.engine import simulate_monthly
@@ -141,3 +143,88 @@ def test_simulate_monthly_rejects_return_horizon_mismatch() -> None:
 
     with pytest.raises(ValueError, match="processed.months"):
         simulate_monthly(processed, stocks_return=returns, bonds_return=returns)
+
+
+def test_contributions_fund_withdrawals_and_raise_scheduled_wealth() -> None:
+    months = 1
+    processed = replace(
+        _flat_processed(
+            months,
+            starting_balance=0.0,
+            essential_real=np.array([100.0], dtype=np.float64),
+        ),
+        income_real=np.zeros(months, dtype=np.float64),
+        total_contributions=np.array([100.0], dtype=np.float64),
+    )
+    zero_returns = np.zeros((1, months), dtype=np.float64)
+
+    raw = simulate_monthly(
+        processed,
+        stocks_return=zero_returns,
+        bonds_return=zero_returns.copy(),
+    )
+
+    assert raw.withdrawals_essential[0, 0] == pytest.approx(100.0)
+    assert raw.balance_start[0, 0] == pytest.approx(0.0)
+    assert raw.num_runs_insufficient == 0
+    assert raw.diagnostics.scheduled_wealth[0] == pytest.approx(100.0)
+
+
+def test_expected_wealth_includes_future_contribution_npv() -> None:
+    months = 2
+    processed = replace(
+        _flat_processed(months, starting_balance=0.0),
+        income_real=np.zeros(months, dtype=np.float64),
+        total_contributions=np.array([50.0, 50.0], dtype=np.float64),
+        npv_contributions_without_current=np.array([50.0, 0.0], dtype=np.float64),
+    )
+    zero_returns = np.zeros((1, months), dtype=np.float64)
+
+    raw = simulate_monthly(
+        processed,
+        stocks_return=zero_returns,
+        bonds_return=zero_returns.copy(),
+    )
+
+    assert raw.diagnostics.scheduled_wealth[0] == pytest.approx(100.0)
+
+
+def test_contribution_and_spendable_income_have_same_spending_plan() -> None:
+    months = 2
+    essential = np.array([150.0, 0.0], dtype=np.float64)
+    contribution_plan = replace(
+        _flat_processed(months, starting_balance=1_000.0),
+        essential_real=essential,
+        income_real=np.array([100.0, 0.0], dtype=np.float64),
+        total_contributions=np.array([100.0, 0.0], dtype=np.float64),
+    )
+    income_plan = replace(
+        _flat_processed(months, starting_balance=1_000.0),
+        essential_real=essential,
+        income_real=np.array([200.0, 0.0], dtype=np.float64),
+    )
+    zero_returns = np.zeros((1, months), dtype=np.float64)
+
+    with_contribution = simulate_monthly(
+        contribution_plan,
+        stocks_return=zero_returns,
+        bonds_return=zero_returns.copy(),
+    )
+    with_income = simulate_monthly(
+        income_plan,
+        stocks_return=zero_returns,
+        bonds_return=zero_returns.copy(),
+    )
+
+    assert with_contribution.withdrawals_essential[0, 0] == pytest.approx(150.0)
+    assert with_contribution.num_runs_insufficient == 0
+    np.testing.assert_allclose(
+        with_contribution.withdrawals_total, with_income.withdrawals_total
+    )
+    np.testing.assert_allclose(
+        with_contribution.withdrawals_essential, with_income.withdrawals_essential
+    )
+    np.testing.assert_allclose(
+        with_contribution.diagnostics.scheduled_wealth,
+        with_income.diagnostics.scheduled_wealth,
+    )

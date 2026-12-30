@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 
 from core.models import Plan
@@ -71,6 +72,7 @@ def compute_taxes(
     job_income: JobIncomeProjection,
     social_security: SocialSecurityProjection,
     pension: PensionProjection,
+    pre_tax_contributions: Sequence[Decimal] | None = None,
 ) -> TaxBreakdown:
     horizon = timeline.horizon_months
     if horizon <= 0:
@@ -86,26 +88,35 @@ def compute_taxes(
     filing = household.resolved_filing_status
     ss_fraction = household.ss_taxable_fraction
     state = household.residence_state
+    deductions = (
+        [Decimal("0.00")] * horizon
+        if pre_tax_contributions is None
+        else list(pre_tax_contributions)
+    )
 
-    job_taxable = [
-        gross - deferred
-        for gross, deferred in zip(
-            job_income.total_gross, job_income.total_tax_deferred, strict=True
+    taxable_social_security = [amount * ss_fraction for amount in social_security.total]
+    non_ss_before_deduction = [
+        gross + pension_income
+        for gross, pension_income in zip(
+            job_income.total_gross, pension.stored_total, strict=True
         )
     ]
-    taxable_social_security = [amount * ss_fraction for amount in social_security.total]
-    ordinary = [
-        job_taxable[m] + taxable_social_security[m] + pension.stored_total[m]
+    weighted_ordinary = [
+        taxable_social_security[m]
+        + max(Decimal("0.00"), non_ss_before_deduction[m] - deductions[m])
         for m in range(horizon)
     ]
 
     federal = [Decimal("0.00")] * horizon
     state_income = [Decimal("0.00")] * horizon
     for year, indices in _indices_by_year(timeline).items():
-        year_ordinary = sum((ordinary[m] for m in indices), Decimal(0))
         year_social_security = sum(
             (taxable_social_security[m] for m in indices), Decimal(0)
         )
+        year_non_ss = sum((non_ss_before_deduction[m] for m in indices), Decimal(0))
+        year_deduction = sum((deductions[m] for m in indices), Decimal(0))
+        allowed_deduction = min(year_deduction, year_non_ss)
+        year_ordinary = year_social_security + year_non_ss - allowed_deduction
         # Call the kernel even for zero-income years so validation still runs.
         breakdown = annual_tax(
             filing_status=filing,
@@ -118,9 +129,10 @@ def compute_taxes(
         )
         if year_ordinary <= 0:
             continue
+        year_weight = sum((weighted_ordinary[m] for m in indices), Decimal(0))
         year_federal = breakdown.federal_ordinary + breakdown.federal_capital_gains
         for month_index in indices:
-            share = ordinary[month_index] / year_ordinary
+            share = weighted_ordinary[month_index] / year_weight
             federal[month_index] = -(year_federal * share).quantize(
                 _CENTS, rounding=ROUND_HALF_UP
             )

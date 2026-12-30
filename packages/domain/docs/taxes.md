@@ -69,15 +69,22 @@ federal or state taxable income base.
   federal ordinary income. Pension formula income, manual pension income, and
   `Plan.manual_income_streams` are 100% ordinary; the fraction does not apply
   to them.
-- Job income after deferrals is 100% ordinary.
+- Job income after actual pre-tax contributions is 100% ordinary. Pre-tax
+  contributions are actual traditional payroll deferrals plus actual funded
+  savings traditional IRA contributions; payroll Roth and Roth/taxable savings
+  are after-tax.
+- Annual ordinary income is reduced by pre-tax contributions only up to annual
+  non-Social-Security ordinary income, preserving
+  `ordinary_income >= social_security_income` for the kernel.
 - State tax excludes taxable Social Security: `state_ordinary =
   ordinary_income − social_security_income`, and the state base is
   `state_ordinary + capital_gains`. California and New York both fully exempt
   Social Security benefits. There is no state Social Security editor field;
   adding a state that taxes Social Security needs a state-specific rule or
   input (tracked on issue #200).
-- FICA and Medicare stay on job gross income and are computed outside the
-  kernel (`compute_taxes`); the kernel handles income tax and the penalty.
+- FICA and Medicare stay on full job gross income (pre-tax contributions do not
+  reduce them) and are computed outside the kernel (`compute_taxes`); the kernel
+  handles income tax and the penalty.
 
 ## Calculation order
 
@@ -236,28 +243,38 @@ the tables and the reference.
 
 ## Integration with `compute_taxes`
 
-`compute_taxes` keeps its signature, the `TaxBreakdown` fields, and FICA
-behavior:
+`compute_taxes` keeps the `TaxBreakdown` fields and FICA behavior and adds an
+optional keyword `pre_tax_contributions` (default: an all-zero horizon series):
 
-- Each month's ordinary income is job gross minus deferrals, plus
-  `social_security.total × ss_taxable_fraction`, plus `pension.stored_total`
-  (formula + manual income).
-- For each calendar year, `compute_taxes` calls `annual_tax` with the year's
-  ordinary income and taxable Social Security, zero capital gains, and a zero
-  penalty base.
-- The annual federal (`federal_ordinary + federal_capital_gains`) and state
-  amounts are distributed back to the months in proportion to each month's
-  total ordinary income, quantized half-up to cents. The annual state tax is
-  computed on the Social Security-excluded base, but the monthly state line
-  uses the same total-ordinary share as the federal line.
+- `pre_tax_contributions` carries actual traditional payroll contributions plus
+  actual funded savings traditional IRA contributions. Callers omitting it keep
+  the zero-deduction behavior.
+- Each month's non-Social-Security ordinary income before deductions is job
+  gross plus `pension.stored_total` (formula + manual income). Taxable Social
+  Security is `social_security.total × ss_taxable_fraction`.
+- For each calendar year, `allowed_deduction = min(sum(pre_tax_contributions),
+  sum(non-SS ordinary))`, so `ordinary_income = taxable Social Security +
+  non-SS ordinary − allowed_deduction >= taxable Social Security`.
+  `compute_taxes` calls `annual_tax` with that ordinary income and taxable
+  Social Security, zero capital gains, and a zero penalty base.
+- Monthly allocation weights are `taxable Social Security[m] + max(0,
+  non-SS ordinary[m] − pre_tax_contributions[m])`. The annual federal
+  (`federal_ordinary + federal_capital_gains`) and state amounts are distributed
+  to months in proportion to those weights, quantized half-up to cents. A month
+  whose deductions exceed its non-SS ordinary contributes only its taxable
+  Social Security weight, so no monthly tax line becomes positive. The annual
+  state tax is computed on the Social Security-excluded base, but the monthly
+  state line uses the same total-ordinary share as the federal line.
 - FICA/Medicare remain unchanged: Medicare is a flat rate on gross job pay;
   Social Security is capped at the annual wage base; all monthly lines remain
   negative. `stored_total` is the sum of the monthly components.
 
-In a year where Social Security and other income fall in different months (for
-example Social Security starts mid-year), the monthly state tax timing is
-approximate because it follows total ordinary income; the annual state total is
-exact.
+Monthly tax lines are a timing approximation: annual totals are exact (up to
+per-month cent rounding), while deductions affect the monthly weights. In a
+year where Social Security and other income fall in different months (for
+example Social Security starts mid-year), monthly state tax timing is also
+approximate because it follows the weighted ordinary share; the annual state
+total is exact.
 
 ## Limitations
 
