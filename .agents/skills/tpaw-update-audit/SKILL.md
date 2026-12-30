@@ -108,5 +108,7 @@ When the audit is complete and the target is the resolved tip (`origin/main`/`HE
 
 - Commit the state update (and any audit artifact the user requested) on the current branch.
 - If the assessment has recommended changes (`port` or `needs decision`), wait for the user's input before pushing.
-- If there are no recommended changes (`already ported`/`not applicable` only, or no changes), you may push the branch and open or update a PR, then follow `@monitor-pr` to watch checks.
+- If there are no recommended changes (`already ported`/`not applicable` only, or no changes), you may push the branch and open or update a PR:
+  - Update the PR description (or the new PR body) to match the final head. Record the state advance `<previous-sha>` -> `<target-sha>` (and date) and summarize the audit outcome: commit count, relevant/noise split, classification counts, and suggested follow-ups. If updating an existing PR, refresh this section rather than leaving an old baseline in the body.
+  - Wait for CI checks to register, then monitor them until every check is terminal. Use the `monitor-pr` skill if available; otherwise poll `gh pr checks <number> --watch --interval 15` (or the repo equivalent). An empty check list right after a push only means checks have not registered yet — wait and retry rather than reporting no checks. Report or investigate failures instead of ignoring them.
 - Never merge without explicit user approval.
