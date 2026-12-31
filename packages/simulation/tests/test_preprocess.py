@@ -9,6 +9,7 @@ from core.defaults import default_plan
 from core.job import Job
 from core.models import Household, InflationConfig, PersonHousehold, Plan, Portfolio
 from core.streams import CalendarMonthBoundary, TimedStream
+from simulation.buckets import ProcessedAccount
 from simulation.market_data.inflation import annual_to_monthly
 from simulation.mertons import effective_mertons
 from simulation.preprocess import ProcessedPlan, preprocess
@@ -299,6 +300,23 @@ def test_preprocess_maps_contribution_series_and_split_npv() -> None:
     assert series.actual[0] == pytest.approx(1000.0)
     assert series.requested.shape == (processed.months,)
     assert series.actual.shape == (processed.months,)
+    assert processed.accounts == (
+        ProcessedAccount(
+            index=0,
+            account_type="traditional_401k",
+            owner="person1",
+            balance=0.0,
+            basis=0.0,
+        ),
+        ProcessedAccount(
+            index=1,
+            account_type="taxable",
+            owner="joint",
+            balance=100_000.0,
+            basis=0.0,
+        ),
+    )
+    assert processed.starting_balance == pytest.approx(100_000.0)
 
     one_over = 1.0 / (1.0 + processed.monthly_planning_bonds)
     expected_income_npv = sum(
@@ -315,6 +333,221 @@ def test_preprocess_maps_contribution_series_and_split_npv() -> None:
     assert processed.npv_contributions_without_current[0] == pytest.approx(
         expected_contribution_npv, rel=1e-9, abs=1e-9
     )
+
+
+def _portfolio_plan(
+    *,
+    accounts: list[Account],
+    legacy_balance: Decimal = Decimal("100_000"),
+    contributions: list[Contribution] | None = None,
+) -> Plan:
+    base = default_plan()
+    return base.model_copy(
+        update={
+            "portfolio": Portfolio(
+                current_savings_balance=legacy_balance,
+                accounts=accounts,
+                contributions=[] if contributions is None else contributions,
+            )
+        }
+    )
+
+
+def _account(
+    *,
+    account_type: str = "taxable",
+    owner: str = "joint",
+    balance: str = "0",
+    basis: str = "0",
+) -> Account:
+    return Account.model_validate(
+        {
+            "account_type": account_type,
+            "owner": owner,
+            "balance": Decimal(balance),
+            "basis": Decimal(basis),
+        }
+    )
+
+
+def test_preprocess_synthesizes_legacy_balance_into_taxable_joint_account() -> None:
+    plan = default_plan()
+    today = date(2026, 1, 1)
+
+    processed = preprocess(plan, today=today)
+
+    assert processed.accounts == (
+        ProcessedAccount(
+            index=0,
+            account_type="taxable",
+            owner="joint",
+            balance=500_000.0,
+            basis=0.0,
+        ),
+    )
+    assert processed.starting_balance == pytest.approx(500_000.0)
+
+
+def test_preprocess_preserves_zero_balance_accounts_before_synthesized_taxable() -> (
+    None
+):
+    plan = _portfolio_plan(
+        accounts=[_account(account_type="traditional_401k", owner="person1")],
+        legacy_balance=Decimal("100_000"),
+    )
+    today = date(2026, 1, 1)
+
+    processed = preprocess(plan, today=today)
+
+    assert processed.accounts == (
+        ProcessedAccount(
+            index=0,
+            account_type="traditional_401k",
+            owner="person1",
+            balance=0.0,
+            basis=0.0,
+        ),
+        ProcessedAccount(
+            index=1,
+            account_type="taxable",
+            owner="joint",
+            balance=100_000.0,
+            basis=0.0,
+        ),
+    )
+    assert processed.starting_balance == pytest.approx(100_000.0)
+
+
+def test_preprocess_uses_positive_accounts_and_ignores_legacy_balance() -> None:
+    plan = _portfolio_plan(
+        accounts=[
+            _account(
+                account_type="traditional_401k",
+                owner="person1",
+                balance="50_000",
+            )
+        ],
+        legacy_balance=Decimal("999_000"),
+    )
+    today = date(2026, 1, 1)
+
+    processed = preprocess(plan, today=today)
+
+    assert processed.accounts == (
+        ProcessedAccount(
+            index=0,
+            account_type="traditional_401k",
+            owner="person1",
+            balance=50_000.0,
+            basis=0.0,
+        ),
+        ProcessedAccount(
+            index=1,
+            account_type="taxable",
+            owner="joint",
+            balance=0.0,
+            basis=0.0,
+        ),
+    )
+    assert processed.starting_balance == pytest.approx(50_000.0)
+
+
+def test_preprocess_keeps_existing_taxable_account_and_ignores_legacy() -> None:
+    plan = _portfolio_plan(
+        accounts=[
+            _account(
+                account_type="taxable",
+                owner="person1",
+                balance="30_000",
+                basis="10_000",
+            )
+        ],
+        legacy_balance=Decimal("999_000"),
+    )
+    today = date(2026, 1, 1)
+
+    processed = preprocess(plan, today=today)
+
+    assert processed.accounts == (
+        ProcessedAccount(
+            index=0,
+            account_type="taxable",
+            owner="person1",
+            balance=30_000.0,
+            basis=10_000.0,
+        ),
+    )
+    assert processed.starting_balance == pytest.approx(30_000.0)
+
+
+def test_preprocess_accounts_are_indexed_from_normalized_portfolio_order() -> None:
+    plan = _portfolio_plan(
+        accounts=[
+            _account(
+                account_type="roth_ira",
+                owner="person2",
+                balance="12_345.5",
+                basis="20_000",
+            ),
+            _account(
+                account_type="taxable",
+                owner="joint",
+                balance="50_000",
+                basis="25_000",
+            ),
+        ],
+        legacy_balance=Decimal("999_000"),
+    )
+    today = date(2026, 1, 1)
+
+    processed = preprocess(plan, today=today)
+
+    assert processed.accounts == (
+        ProcessedAccount(
+            index=0,
+            account_type="roth_ira",
+            owner="person2",
+            balance=12_345.5,
+            basis=20_000.0,
+        ),
+        ProcessedAccount(
+            index=1,
+            account_type="taxable",
+            owner="joint",
+            balance=50_000.0,
+            basis=25_000.0,
+        ),
+    )
+
+
+def test_preprocess_contribution_total_matches_series_actual_sum() -> None:
+    plan = _portfolio_plan(
+        accounts=[
+            _account(account_type="traditional_ira", owner="person1"),
+            _account(account_type="taxable", owner="joint"),
+        ],
+        legacy_balance=Decimal(0),
+        contributions=[
+            Contribution(
+                annual_amount=Decimal("12_000"),
+                destination_type="traditional_ira",
+                owner="person1",
+            ),
+            Contribution(
+                annual_amount=Decimal("6_000"),
+                destination_type="taxable",
+                owner="joint",
+            ),
+        ],
+    )
+    today = date(2026, 1, 1)
+
+    processed = preprocess(plan, today=today)
+
+    assert len(processed.contributions) == 2
+    for month in range(processed.months):
+        routed = sum(series.actual[month] for series in processed.contributions)
+        assert processed.total_contributions[month] == pytest.approx(routed)
 
 
 def test_legacy_npv_zero_when_no_legacy_target():

@@ -1,8 +1,9 @@
 import numpy as np
 from core.models import DEFAULT_BLOCK_SIZE_MONTHS
+from simulation.buckets import ProcessedAccount
 from simulation.market_data.inflation import InflationResolved, annual_to_monthly
 from simulation.planning_returns import PlanningReturns
-from simulation.preprocess import ProcessedPlan
+from simulation.preprocess import ProcessedContributionSeries, ProcessedPlan
 
 
 def _resolver_fixtures() -> tuple[InflationResolved, PlanningReturns]:
@@ -27,18 +28,28 @@ def _flat_processed(
     months: int,
     *,
     starting_balance: float,
+    basis: float | None = None,
     essential_real: np.ndarray | None = None,
+    contributions: tuple[ProcessedContributionSeries, ...] = (),
 ) -> ProcessedPlan:
     zeros = np.zeros(months, dtype=np.float64)
     inflation_resolved, planning_resolved = _resolver_fixtures()
     return ProcessedPlan(
         months=months,
-        starting_balance=starting_balance,
+        accounts=(
+            ProcessedAccount(
+                index=0,
+                account_type="taxable",
+                owner="joint",
+                balance=starting_balance,
+                basis=starting_balance if basis is None else basis,
+            ),
+        ),
         income_real=zeros.copy(),
         total_contributions=zeros.copy(),
         total_payroll_requested=zeros.copy(),
         total_payroll_actual=zeros.copy(),
-        contributions=(),
+        contributions=contributions,
         essential_real=zeros.copy() if essential_real is None else essential_real,
         discretionary_real=zeros.copy(),
         rra=np.full(months, 4.0),

@@ -17,6 +17,7 @@ from core.settings_repository import SettingsRepository
 from core.social_security import AnnualEarnings
 from core.streams import CalendarMonthBoundary, PersonMaxAgeBoundary
 from fastapi.testclient import TestClient
+from simulation.preprocess import preprocess as simulation_preprocess
 from web.app import (
     _ASSUMPTIONS_FAILURE_MESSAGE,
     _SIMULATION_FAILURE_MESSAGE,
@@ -549,6 +550,33 @@ def test_patch_portfolio_preserves_cent_balance_when_usd_display_is_echoed(
     plan = repo.get_by_id(plan_id)
     assert plan is not None
     assert plan.portfolio.current_savings_balance == stored_balance
+
+
+def test_patch_portfolio_after_normalized_load_keeps_accounts_as_source(
+    client: TestClient, repo: PlanRepository, plan_id: int
+) -> None:
+    loaded = repo.get_by_id(plan_id)
+    assert loaded is not None
+    assert [
+        (account.account_type, account.owner, account.balance)
+        for account in loaded.portfolio.accounts
+    ] == [("taxable", "joint", Decimal("500000"))]
+
+    response: httpx.Response = client.patch(
+        f"{PLAN_PORTFOLIO}?plan={plan_id}",
+        data={CURRENT_SAVINGS_BALANCE: "750000"},
+    )
+
+    assert response.status_code == 200
+    reloaded = repo.get_by_id(plan_id)
+    assert reloaded is not None
+    assert reloaded.portfolio.current_savings_balance == Decimal("750000")
+    assert [
+        (account.account_type, account.owner, account.balance)
+        for account in reloaded.portfolio.accounts
+    ] == [("taxable", "joint", Decimal("500000"))]
+    processed = simulation_preprocess(reloaded, today=date(2026, 1, 1))
+    assert processed.starting_balance == pytest.approx(500_000.0)
 
 
 def test_patch_portfolio_negative_balance_returns_422_without_persisting(

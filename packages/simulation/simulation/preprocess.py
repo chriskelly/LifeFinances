@@ -13,13 +13,18 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import numpy as np
-from core.accounts import AccountType, Owner
+from core.accounts import (
+    AccountType,
+    Owner,
+    normalize_portfolio_accounts,
+)
 from core.contributions import FundingSource
 from core.models import PersonHousehold, Plan
 from core.streams import TimedStream
 from core.timeline import Timeline, person_end_date, project_stream
 
 from domain import build_monthly_cashflows
+from simulation.buckets import ProcessedAccount
 from simulation.composition import manual_stream_basis_adjustment
 from simulation.market_data.inflation import InflationResolved
 from simulation.market_inputs import resolve_market_inputs
@@ -42,7 +47,7 @@ class ProcessedContributionSeries:
 @dataclass(frozen=True)
 class ProcessedPlan:
     months: int
-    starting_balance: float
+    accounts: tuple[ProcessedAccount, ...]
     income_real: np.ndarray
     total_contributions: np.ndarray
     total_payroll_requested: np.ndarray
@@ -75,6 +80,10 @@ class ProcessedPlan:
     taxes: np.ndarray
     inflation_resolved: InflationResolved
     planning_resolved: PlanningReturns
+
+    @property
+    def starting_balance(self) -> float:
+        return sum(account.balance for account in self.accounts)
 
 
 def _decimal_series_to_float64(series: Sequence[Decimal]) -> np.ndarray:
@@ -119,6 +128,7 @@ def preprocess(
     eod_api_key: str | None = None,
 ) -> ProcessedPlan:
     today = today or date.today()
+    plan = normalize_portfolio_accounts(plan)
     timeline = Timeline(plan, today=today)
     months = timeline.horizon_months
 
@@ -266,9 +276,19 @@ def preprocess(
     r_legacy = monthly_premium * legacy_alloc + monthly_bonds
     legacy_npv = legacy_target / np.power(1.0 + r_legacy, months_remaining)
 
+    accounts = tuple(
+        ProcessedAccount(
+            index=index,
+            account_type=account.account_type,
+            owner=account.owner,
+            balance=float(account.balance),
+            basis=float(account.basis),
+        )
+        for index, account in enumerate(plan.portfolio.accounts)
+    )
     return ProcessedPlan(
         months=months,
-        starting_balance=float(plan.portfolio.current_savings_balance),
+        accounts=accounts,
         income_real=income_real,
         total_contributions=total_contributions,
         total_payroll_requested=total_payroll_requested,

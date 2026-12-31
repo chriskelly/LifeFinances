@@ -386,7 +386,15 @@ def test_repository_round_trip_preserves_contributions_order_and_migrates_legacy
     assert migrated.funding == "payroll"
     assert migrated.destination_type == "traditional_401k"
     assert migrated.annual_amount == Decimal("20_000")
-    assert len(reloaded.portfolio.accounts) == 2
+    assert reloaded.portfolio.accounts == [
+        make_account(account_type="traditional_401k", owner="person1"),
+        make_account(account_type="roth_401k", owner="person1"),
+        make_account(
+            account_type="taxable",
+            owner="joint",
+            balance=Decimal("100_000"),
+        ),
+    ]
     assert reloaded.household.person1.jobs[0].annual_tax_deferred == Decimal(0)
 
 
@@ -413,7 +421,15 @@ def test_repository_save_after_load_persists_migrated_contributions_without_dupl
     assert second_load is not None
     assert len(first_load.portfolio.contributions) == 1
     assert second_load.portfolio.contributions == first_load.portfolio.contributions
-    assert len(second_load.portfolio.accounts) == 1
+    assert second_load.portfolio.accounts == [
+        make_account(account_type="traditional_401k", owner="person1"),
+        make_account(
+            account_type="taxable",
+            owner="joint",
+            balance=Decimal("100_000"),
+        ),
+    ]
+    assert second_load.portfolio.accounts == first_load.portfolio.accounts
     assert second_load.household.person1.jobs[0].annual_tax_deferred == Decimal(0)
 
 
@@ -455,7 +471,12 @@ def test_stored_plan_without_contributions_key_loads_migrated_row_and_leaves_db_
     assert migrated.destination_type == "traditional_401k"
     assert migrated.funding == "payroll"
     assert loaded.portfolio.accounts == [
-        make_account(account_type="traditional_401k", owner="person1")
+        make_account(account_type="traditional_401k", owner="person1"),
+        make_account(
+            account_type="taxable",
+            owner="joint",
+            balance=Decimal("100_000"),
+        ),
     ]
     conn = sqlite3.connect(repo.db_path)
     try:
@@ -472,7 +493,7 @@ def test_stored_plan_without_contributions_key_loads_migrated_row_and_leaves_db_
     assert "contributions" not in stored_payload["portfolio"]
 
 
-def test_stored_plan_without_contributions_key_and_no_legacy_deferral_loads_empty(
+def test_stored_plan_without_contributions_key_and_no_legacy_deferral_loads_synthesized_taxable(
     repo: PlanRepository,
 ) -> None:
     plan = make_plan(
@@ -501,8 +522,98 @@ def test_stored_plan_without_contributions_key_and_no_legacy_deferral_loads_empt
 
     assert isinstance(loaded, Plan)
     assert loaded.portfolio.contributions == []
-    assert loaded.portfolio.accounts == []
+    assert loaded.portfolio.accounts == [
+        make_account(
+            account_type="taxable",
+            owner="joint",
+            balance=Decimal("100_000"),
+        )
+    ]
     assert loaded.household.person1.jobs[0].annual_tax_deferred == Decimal(0)
+
+
+def test_repository_load_appends_guaranteed_taxable_for_positive_retirement_accounts(
+    repo: PlanRepository,
+) -> None:
+    plan_id, _ = repo.get_or_create_default()
+    plan = make_plan(
+        accounts=[
+            make_account(
+                account_type="traditional_401k",
+                owner="person1",
+                balance=Decimal("50_000"),
+            )
+        ]
+    )
+    repo.save(plan_id, plan)
+
+    loaded = repo.get_by_id(plan_id)
+
+    assert loaded is not None
+    assert loaded.portfolio.accounts == [
+        make_account(
+            account_type="traditional_401k",
+            owner="person1",
+            balance=Decimal("50_000"),
+        ),
+        make_account(account_type="taxable", owner="joint"),
+    ]
+    assert loaded.portfolio.current_savings_balance == Decimal("100_000")
+
+
+def test_repository_load_does_not_duplicate_guaranteed_taxable_after_save_reload(
+    repo: PlanRepository,
+) -> None:
+    plan_id, _ = repo.get_or_create_default()
+    plan = make_plan(
+        accounts=[
+            make_account(
+                account_type="traditional_401k",
+                owner="person1",
+                balance=Decimal("50_000"),
+            )
+        ]
+    )
+    repo.save(plan_id, plan)
+
+    first_load = repo.get_by_id(plan_id)
+    assert first_load is not None
+    repo.save(plan_id, first_load)
+    second_load = repo.get_by_id(plan_id)
+
+    assert second_load is not None
+    assert second_load.portfolio.accounts == first_load.portfolio.accounts
+    assert [
+        (account.account_type, account.owner, account.balance)
+        for account in second_load.portfolio.accounts
+    ] == [
+        ("traditional_401k", "person1", Decimal("50_000")),
+        ("taxable", "joint", Decimal("0")),
+    ]
+
+
+def test_repository_load_restores_legacy_balance_without_duplicating_account(
+    repo: PlanRepository,
+) -> None:
+    plan_id, _ = repo.get_or_create_default()
+    plan = make_plan(accounts=[])
+    repo.save(plan_id, plan)
+    first_load = repo.get_by_id(plan_id)
+    assert first_load is not None
+    first_load.portfolio.accounts[0].balance = Decimal(0)
+    repo.save(plan_id, first_load)
+
+    second_load = repo.get_by_id(plan_id)
+    assert second_load is not None
+    second_load.portfolio.accounts[0].balance = Decimal(0)
+    repo.save(plan_id, second_load)
+    third_load = repo.get_by_id(plan_id)
+
+    assert third_load is not None
+    assert [
+        (account.account_type, account.owner, account.balance)
+        for account in third_load.portfolio.accounts
+    ] == [("taxable", "joint", Decimal("100_000"))]
 
 
 def test_migration_validation_failure_returns_unloadable_without_touching_db(

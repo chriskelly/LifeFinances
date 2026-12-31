@@ -61,7 +61,7 @@ stored with opposite signs. Compare the stored values, not the UI labels.
 | `advanced.sampling.data.blockSize.inMonths` | `sampling.block_size_months` | Same value. |
 | `advanced.sampling.data.staggerRunStarts` | `sampling.stagger_run_starts` | Same value. |
 | `advanced.annualInflation` | `inflation` | `suggested` ↔ `mode: suggested`; a manual rate maps to `manual_annual_rate`. |
-| `wealth.portfolioBalance.amount` (or `updatedTo` when carried forward) | `portfolio.current_savings_balance` | Same value. |
+| `wealth.portfolioBalance.amount` (or `updatedTo` when carried forward) | `portfolio.current_savings_balance` | Same value. When no account has a positive balance, the legacy balance is synthesized into a taxable joint account with basis 0 (reusing an existing zero-balance, zero-basis joint taxable account when present, keeping its label); positive accounts are the source and the legacy field is ignored. If no taxable account exists, a zero-balance joint taxable account is appended. |
 | `adjustmentsToSpending.tpawAndSPAW.legacy.total` | `legacy_target` | Same value. |
 | `adjustmentsToSpending.extraSpending.essential` / `.discretionary` | `extra_essential_spending` / `extra_discretionary_spending` | Amounts and windows; LifeFinances includes both start and end months, while TPAW's `startAndDuration` is a duration. |
 | `wealth.futureSavings` / `wealth.incomeDuringRetirement` | jobs, Social Security, pension, manual streams | TPAW stores net future savings and retirement income; LifeFinances builds gross income and taxes it. Not one-to-one; compare annualized flows. |
@@ -71,6 +71,20 @@ stored with opposite signs. Compare the stored values, not the UI labels.
 Compare stored values when diffing an export, or negate a displayed value before
 comparing. TPAW shows the stored TPR in its foldable details; LifeFinances' help
 text describes it.
+
+## Expected-run bucket state
+
+`ProcessedPlan.accounts` carries the normalized account buckets: index, account
+type, owner, initial balance, and initial basis. The deterministic expected run
+routes contribution rows to matching `(destination_type, owner)` accounts pro
+rata by balance (equal shares when all matching balances are zero), withdraws
+spending shortfalls pro rata across all account balances, updates taxable
+pro-rata gain/basis, Roth contribution basis, and zero traditional basis, and
+deposits leftover surplus into taxable accounts with a basis increase. Balances
+grow by the portfolio stock/bond return factor while basis stays unchanged.
+Aggregate scheduled wealth, withdrawals, diagnostics, and public result shapes
+match the single-balance formulation. The Monte Carlo loop remains
+single-balance on the aggregate starting balance.
 
 ## Planning-returns presets
 

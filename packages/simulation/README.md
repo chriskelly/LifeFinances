@@ -2,9 +2,11 @@
 
 This package turns a `Plan` into a set of simulated retirement outcomes. It is a
 Python port of the withdrawal logic from [TPAW](https://tpawplanner.com/), adapted
-to this rebuild's product scope: no spending ceiling/floor, no tax-bucket
-sequencing, and a single scalar inflation rate. This document is a prose walkthrough
-of how a plan flows through the engine — read it before diving into the source.
+to this rebuild's product scope: no spending ceiling/floor, no tax-aware
+withdrawal sequencing (the expected run tracks account buckets pro rata while
+the Monte Carlo path remains single-balance), and a single scalar inflation
+rate. This document is a prose walkthrough of how a plan flows through the
+engine — read it before diving into the source.
 
 ## The pipeline
 
@@ -13,12 +15,14 @@ domain.build_monthly_cashflows(plan)        # Decimal net income/taxes & contrib
         │  (→ float64 at the boundary)
         ▼
 preprocess(plan)
+  ├─ normalize portfolio accounts           # legacy balance + guaranteed taxable
   ├─ resolve_market_inputs(plan)            # inflation + expected returns
   │   ├─ resolve_inflation(plan)            # scalar monthly rate
   │   └─ resolve_planning_returns(plan)     # expected stock/bond returns
   ├─ risk:    RRA-by-month + legacy RRA     (risk.py)
   ├─ mertons: stock-alloc + spending-tilt   (mertons.py)
-  └─ npv:     backward PV pass + cumulative  (npv.py, vectorized)
+  ├─ npv:     backward PV pass + cumulative  (npv.py, vectorized)
+  └─ bucket state: ProcessedPlan.accounts   (buckets.py)
         ▼
 build_return_paths(plan, planning=…, months_per_run=…)  # per-run monthly returns
         ▼
@@ -48,6 +52,20 @@ contribution rows also produce requested/actual series plus monthly totals
 (`total_contributions`, `total_payroll_requested`, `total_payroll_actual`).
 Contributions allocate pre-spending surplus and do not reduce the spending
 plan; left-over surplus stays in spendable `net_cashflow`.
+
+**Account normalization and bucket state.** Before building inputs, `preprocess`
+calls the same portfolio-account normalization as repository load. If no
+account has a positive balance and `current_savings_balance > 0`, the legacy
+balance goes into an existing zero-balance, zero-basis taxable joint account
+(keeping its label) or, if none exists, into a newly appended unlabeled taxable
+joint account with basis 0; other zero-balance accounts are preserved, and
+positive accounts ignore the legacy field. If the account list has no taxable
+account, one zero-balance, zero-basis taxable joint account is appended so
+after-tax surplus has a destination. Both steps are idempotent.
+`ProcessedPlan.accounts` carries the resulting index-addressable bucket
+descriptors (index, account type, owner, initial balance, initial basis).
+`ProcessedPlan.starting_balance` is the sum of those balances and remains the
+Monte Carlo loop's single starting balance.
 
 **Inflation and the shift to real terms.** Domain job, Social Security, and
 pension cashflows are already in *today's dollars* (real): a job's
@@ -138,22 +156,31 @@ For each month, in order:
    Real runs then scale discretionary and legacy spending up or down based on
    how this run's actual wealth compares to the scheduled wealth from the
    expected run. This is what makes discretionary spending "flex" with market
-   performance while essential spending does not.
+   performance while essential spending does not. The expected run advances
+   per-account buckets and returns internal month-end bucket balances and
+   bases; aggregate scheduled wealth and diagnostics stay on the same scale.
 4. **Target withdrawals** for the month are set: essential is simply the
    current month's essential need; discretionary is the current discretionary
    need scaled by the elasticity factor from step 3; general is the general
    pool divided by the cumulative discount factor from the NPV pass, i.e.
    amortized evenly (with tilt) across the remaining horizon. There is no
    ceiling or floor on general spending in this port.
-5. **Contributions and withdrawals** are applied to the savings balance: the
-   month's actual contributions are added before withdrawals, along with
-   `income_real`; target withdrawals are subtracted. Spending targets are the
-   original plan's targets (contributions do not reduce them); if contributions
-   plus spending exceed income, withdrawals cover the shortfall. If the
-   portfolio cannot cover everything, withdrawals are clamped to what's
-   available (including contributions) and the run is flagged as having had
-   insufficient funds for that month. The engine keeps one balance and does not
-   allocate by destination buckets.
+5. **Contributions and withdrawals.** The expected run routes each contribution
+   row's actual amount to accounts matching `(destination_type, owner)` pro
+   rata by current balance (equal shares when all matching balances are zero),
+   validating the row total against `total_contributions`; taxable and Roth
+   contributions increase basis. Spending targets are the original plan's
+   targets (contributions do not reduce them). Spendable income pays targets
+   first; any shortfall is withdrawn pro rata across all account balances,
+   clamped to available balances, updating taxable pro-rata gain/basis, Roth
+   contribution basis first, and keeping traditional basis zero. Positive
+   leftover income is deposited into taxable accounts pro rata by balance
+   (equal shares when all taxable balances are zero), increasing basis. Each
+   bucket then grows by the same aggregate stock/bond return factor, with basis
+   unchanged. A normal Monte Carlo run keeps one aggregate balance: actual
+   contributions and `income_real` are added, target withdrawals subtracted,
+   clamped to available funds, and the run is flagged if targets exceed
+   available funds. The Monte Carlo loop does not allocate by bucket.
 6. **Stock allocation** for the savings portfolio (as opposed to the
    theoretical whole-portfolio allocation from Merton's formula) is derived by
    comparing the stock-target implied by the general/discretionary/legacy pools
@@ -181,8 +208,9 @@ API. One exception carries path-level detail into the public result:
 reference (`num_runs × horizon_months`, float64, real dollars); treat it as
 read-only. It is not percentile-reduced, and it never reaches a JSON series
 because it is absent from `PUBLIC_ARRAY_FIELDS` (which is also the
-`/api/result/series` whitelist). Public results also expose contribution
-diagnostics: `contributions` is a tuple of per-row fixed-path series
+`/api/result/series` whitelist). Expected-run bucket balance and basis paths
+are internal to the engine and are not part of the public result. Public
+results also expose contribution diagnostics: `contributions` is a tuple of per-row fixed-path series
 (`row_index`, `owner`, `funding`, `destination_type`, `requested`, `actual`
 arrays) matching `ProcessedPlan.contributions`, and `total_contributions`,
 `total_payroll_requested`, and `total_payroll_actual` are fixed-path monthly

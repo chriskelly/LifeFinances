@@ -264,7 +264,7 @@ def test_repository_round_trip_preserves_accounts_and_legacy_balance(
     )
 
 
-def test_stored_legacy_plan_without_accounts_loads_with_empty_accounts(
+def test_stored_legacy_plan_without_accounts_loads_with_synthesized_taxable(
     repo: PlanRepository,
 ) -> None:
     payload = default_plan().model_dump(mode="json")
@@ -284,7 +284,14 @@ def test_stored_legacy_plan_without_accounts_loads_with_empty_accounts(
     loaded = repo.load_plan(plan_id)
 
     assert isinstance(loaded, Plan)
-    assert loaded.portfolio.accounts == []
+    assert loaded.portfolio.accounts == [
+        Account(
+            account_type="taxable",
+            owner="joint",
+            balance=DEFAULT_SAVINGS_BALANCE,
+            basis=Decimal(0),
+        )
+    ]
     assert loaded.portfolio.current_savings_balance == DEFAULT_SAVINGS_BALANCE
 
 
