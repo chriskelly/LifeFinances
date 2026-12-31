@@ -1,0 +1,115 @@
+name: Dependabot auto-merge
+
+# Non-major Dependabot PRs opt into auto-merge, which completes once the
+# required checks on `main` pass (see docs/ci.md). Dependabot-triggered
+# `pull_request` runs get a read-only GITHUB_TOKEN, so this uses
+# `pull_request_target`: the public repository's Actions event policy must
+# allow that event for this workflow. It never checks out PR code; the
+# metadata action reads the API only.
+#
+# The merge uses a fine-grained PAT (AUTO_MERGE_TOKEN), not GITHUB_TOKEN:
+# a push attributed to GITHUB_TOKEN would suppress the post-merge `push`
+# Main CI run; the Workflows permission lets `github-actions` Dependabot
+# PRs that edit workflow files merge.
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  dependabot:
+    name: Enable auto-merge
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.repository == 'chriskelly/LifeFInances' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Disarm auto-merge before re-evaluating
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the AUTO_MERGE_TOKEN repository secret (a fine-grained PAT with Contents, Pull requests and Workflows write) so the merge does not suppress post-merge workflows."
+            exit 1
+          fi
+          auto_merge="$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+          case "$auto_merge" in
+            true|false) ;;
+            *)
+              echo "::error::Could not read auto-merge state for $PR_URL (got '$auto_merge')."
+              exit 1
+              ;;
+          esac
+          if [ "$auto_merge" = "true" ]; then
+            if ! gh pr merge --disable-auto "$PR_URL"; then
+              echo "::error::Could not disable auto-merge for $PR_URL."
+              exit 1
+            fi
+            remaining="$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+            if [ "$remaining" != "false" ]; then
+              echo "::error::Auto-merge is still enabled for $PR_URL after --disable-auto (got '$remaining')."
+              exit 1
+            fi
+          fi
+
+      - name: Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Check auto-merge prerequisites
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if ! rules="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE_REF")"; then
+            echo "::error::Could not read the required status checks for $BASE_REF."
+            exit 1
+          fi
+          if ! missing_checks="$(printf '%s' "$rules" | jq -r --argjson expected '["ci","browser"]' '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[] | select(.integration_id == 15368) | .context] as $present | $expected - $present | .[]')"; then
+            echo "::error::Could not read the required status checks for $BASE_REF."
+            exit 1
+          fi
+          if [ -n "$missing_checks" ]; then
+            while IFS= read -r check; do
+              echo "::error::$BASE_REF must require the status check: $check from GitHub Actions integration 15368"
+            done <<< "$missing_checks"
+            echo "::error::Configure the $BASE_REF ruleset with the ci and browser required checks from GitHub Actions integration 15368 before auto-merging Dependabot PRs."
+            exit 1
+          fi
+          # fetch-metadata verifies only the first commit; require every commit to
+          # be authored and signed by Dependabot before arming auto-merge.
+          if ! bad_commits="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" --jq '.[] | select((.author.login // "") != "dependabot[bot]" or ((.committer.login // "") != "dependabot[bot]" and (.committer.login // "") != "web-flow") or (.commit.verification.verified // false) != true) | .sha')"; then
+            echo "::error::Could not list commits for PR #$PR_NUMBER."
+            exit 1
+          fi
+          if [ -n "$bad_commits" ]; then
+            echo "::error::PR contains commits not authored and signed by dependabot[bot]: $bad_commits"
+            exit 1
+          fi
+
+      - name: Enable auto-merge for non-major updates
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh pr merge --auto --merge --match-head-commit "$HEAD_SHA" "$PR_URL"

@@ -96,6 +96,7 @@ core → stdlib + pydantic + sqlite
 
 ## Reference index
 
+- CI workflows, required checks, and Dependabot auto-merge setup → `docs/ci.md`
 - Market data refresh, caches, and vendored series → `docs/market-data.md`
 - Portfolio account types, ownership, basis, and access rules → `docs/accounts-and-contributions.md`
 - Test fixtures, conftest layout, and browser-only editor checks → `docs/testing.md`

@@ -8,6 +8,12 @@ root `AGENTS.md`.
 - **Repo-root `conftest.py`** — cross-package fixtures (`db_path`, `repo`). Pytest discovers it for all `packages/*/tests/`.
 - **Package `conftest.py`** — only fixtures specific to that package (e.g. web `client`). Do not duplicate `db_path` / `repo`.
 
+## Workflow tests
+
+`tests/test_dependabot_auto_merge_workflow.py` runs the real workflow shell
+steps against a stubbed `gh` on `PATH`; it needs `jq` available locally
+(GitHub-hosted Ubuntu runners include it).
+
 ## Browser-only editor behavior
 
 `make browser-checks` runs the Playwright/Chromium harness in `browser_tests/`.

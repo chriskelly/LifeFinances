@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # Update locked Python dependencies. Patch and minor updates auto-merge
+  # once the required checks pass; major updates stay open for manual review.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Keep action refs current, including the SHA-pinned setup-uv reference.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
