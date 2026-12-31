@@ -6,9 +6,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    labels: []
 
   # Keep action refs current, including the SHA-pinned setup-uv reference.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    labels: []

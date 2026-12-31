@@ -26,8 +26,8 @@ pushes to the PR branch.
   automated security fixes) and do not need `.github/dependabot.yml`.
 - **Version updates** come from `.github/dependabot.yml`: the `uv` ecosystem
   at `/` checks the root workspace lockfile, and `github-actions` at `/`
-  updates action refs, including SHA-pinned actions. Both run weekly with no
-  labels.
+  updates action refs, including SHA-pinned actions. Both run weekly with
+  `labels: []`, which disables Dependabot's default labels.
 
 ## Dependabot auto-merge
 
