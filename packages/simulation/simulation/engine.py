@@ -8,11 +8,19 @@ bootstrapped stock and bond simple returns for each run.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime
 
 import numpy as np
 
+from simulation.buckets import (
+    apply_growth,
+    apply_income_and_spending,
+    initial_buckets,
+    route_contribution,
+    sum_balances,
+)
 from simulation.diagnostics import SimulationDiagnostics, build_diagnostics
 from simulation.npv import (
     FloatOrArray,
@@ -24,6 +32,16 @@ from simulation.preprocess import ProcessedPlan
 from simulation.result import RawSimulationResult
 
 _SAVINGS_FLOOR = 1e-5  # tpaw _get_stock_allocation limit as savings balance → 0
+
+
+@dataclass(frozen=True)
+class ExpectedRun:
+    scheduled_wealth: np.ndarray
+    elasticity_discretionary: np.ndarray
+    elasticity_legacy: np.ndarray
+    diagnostics: SimulationDiagnostics
+    bucket_balances: np.ndarray
+    bucket_bases: np.ndarray
 
 
 def _stocks_from_pools(
@@ -127,9 +145,7 @@ def _stock_fraction(
     ).stock_fraction
 
 
-def _expected_run(
-    processed: ProcessedPlan,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, SimulationDiagnostics]:
+def _expected_run(processed: ProcessedPlan) -> ExpectedRun:
     """Deterministic planning-return pass (tpaw's `is_expected_run` branch, scale=1).
 
     Establishes, per month, the *scheduled* wealth and the elasticities of the
@@ -156,15 +172,39 @@ def _expected_run(
 
     stock_return = processed.monthly_planning_stocks
     bond_return = processed.monthly_planning_bonds
+    buckets = initial_buckets(processed.accounts)
+    bucket_balances = np.zeros((len(buckets), months), dtype=np.float64)
+    bucket_bases = np.zeros((len(buckets), months), dtype=np.float64)
 
-    balance = processed.starting_balance
     for month in range(months):
         income = processed.income_real[month]
-        contributions = processed.total_contributions[month]
+        balance_start = sum_balances(buckets)
+        routed_contribution = 0.0
+        for series in processed.contributions:
+            amount = float(series.actual[month])
+            if amount > 0.0:
+                route_contribution(
+                    buckets,
+                    destination_type=series.destination_type,
+                    owner=series.owner,
+                    amount=amount,
+                )
+                routed_contribution += amount
+        contributions = float(processed.total_contributions[month])
+        if not math.isclose(
+            routed_contribution,
+            contributions,
+            rel_tol=1e-9,
+            abs_tol=1e-6,
+        ):
+            raise ValueError(
+                f"contribution series total {routed_contribution} "
+                f"does not match processed.total_contributions {contributions}"
+            )
         current_essential = processed.essential_real[month]
         current_discretionary = processed.discretionary_real[month]
         wealth = (
-            balance
+            balance_start
             + processed.npv_income_without_current[month]
             + processed.npv_contributions_without_current[month]
             + income
@@ -209,16 +249,21 @@ def _expected_run(
                 month
             ],
         )
-        avail = balance + contributions
-        avail += income
-        avail -= min(avail, current_essential)
-        avail -= min(avail, current_discretionary)
-        avail -= min(avail, target_general)
+        apply_income_and_spending(
+            buckets,
+            income=float(income),
+            targets=(
+                float(current_essential),
+                float(current_discretionary),
+                float(target_general),
+            ),
+        )
+        balance_after = sum_balances(buckets)
 
         carve = _savings_carve(
             processed=processed,
             month=month,
-            balance_after_withdrawals=avail,
+            balance_after_withdrawals=balance_after,
             scale_discretionary=1.0,
             scale_legacy=1.0,
         )
@@ -234,10 +279,13 @@ def _expected_run(
         general_pool[month] = float(carve.general_pool)
         stocks_target[month] = float(carve.stocks_target)
         expected_savings_stock_fraction[month] = stock_fraction
-        balance = avail * (
-            stock_fraction * (1.0 + stock_return)
-            + (1.0 - stock_fraction) * (1.0 + bond_return)
-        )
+        growth_factor = stock_fraction * (1.0 + stock_return) + (
+            1.0 - stock_fraction
+        ) * (1.0 + bond_return)
+        apply_growth(buckets, factor=growth_factor)
+        for bucket_index, bucket in enumerate(buckets):
+            bucket_balances[bucket_index, month] = bucket.balance
+            bucket_bases[bucket_index, month] = bucket.basis
 
     diagnostics = build_diagnostics(
         processed=processed,
@@ -256,7 +304,14 @@ def _expected_run(
         stocks_target=stocks_target,
         expected_savings_stock_fraction=expected_savings_stock_fraction,
     )
-    return scheduled_wealth, elasticity_discretionary, elasticity_legacy, diagnostics
+    return ExpectedRun(
+        scheduled_wealth=scheduled_wealth,
+        elasticity_discretionary=elasticity_discretionary,
+        elasticity_legacy=elasticity_legacy,
+        diagnostics=diagnostics,
+        bucket_balances=bucket_balances,
+        bucket_bases=bucket_bases,
+    )
 
 
 def simulate_monthly(
@@ -275,7 +330,11 @@ def simulate_monthly(
             f"return horizon ({months}) must match processed.months ({processed.months})"
         )
 
-    scheduled_wealth, elast_disc, elast_legacy, diagnostics = _expected_run(processed)
+    expected = _expected_run(processed)
+    scheduled_wealth = expected.scheduled_wealth
+    elast_disc = expected.elasticity_discretionary
+    elast_legacy = expected.elasticity_legacy
+    diagnostics = expected.diagnostics
 
     balance = np.full(num_runs, processed.starting_balance, dtype=np.float64)
     insufficient = np.zeros(num_runs, dtype=bool)

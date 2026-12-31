@@ -28,8 +28,10 @@ Roth IRA, and taxable accounts are not.
 All accounts share the plan's stock/bond allocation; asset location is not
 modelled.
 
-The simulation does not apply these access rules; it treats the portfolio as
-one balance. The table is the reference for the drawdown rules.
+The simulation does not apply these access and RMD rules. The expected run
+tracks per-account buckets and their balances and bases; the Monte Carlo loop
+still uses one aggregate balance. The table is the reference for the drawdown
+rules.
 
 - Traditional 457(b) is treated as a governmental plan; non-governmental
   457(b) rules are not modelled.
@@ -70,11 +72,19 @@ The account model does not check the owner against the household; it accepts
 - Roth: `basis` is contribution basis, used for access before 59½.
 - Traditional: after-tax basis is not modelled and must be zero.
 
-`basis` may exceed `balance` for taxable and Roth accounts after market
-losses; the model does not clamp it.
+In the expected run, contributions add to basis for taxable and Roth accounts
+and leave traditional basis at zero. A taxable withdrawal realizes gain pro
+rata and reduces basis by the non-gain portion; a Roth withdrawal consumes
+contribution basis first; a traditional withdrawal leaves basis at zero.
+Leftover cashflow deposited into a taxable account increases both its balance
+and basis. Market growth changes balances only, not basis.
 
-An underwater taxable account realizes no loss: a withdrawal is a return of
-basis with no tax benefit, and loss harvesting is not modelled.
+`basis` may exceed `balance` for taxable and Roth accounts after market
+losses. A partial withdrawal reduces basis by the non-gain portion, leaving any
+excess basis in the account; a withdrawal that empties an account clears its
+remaining basis to zero. An underwater taxable account realizes no loss: a
+withdrawal is a return of basis with no tax benefit, and loss harvesting is not
+modelled.
 
 ## Accounts in a plan
 
@@ -168,8 +178,9 @@ that is migrated and zeroed on load; the engine never reads it.
 - A negative surplus funds no savings row and leaves `net_cashflow` negative.
   Leftover surplus not requested by any savings row remains in spendable
   `net_cashflow`; there is no synthetic taxable contribution row or excess
-  series. The engine keeps one balance and does not route leftover cash into
-  destination accounts or buckets.
+  series. In the expected run, leftover spendable cash after spending is
+  deposited into taxable accounts and increases their basis; contributions are
+  routed by destination. The Monte Carlo loop still uses one aggregate balance.
 - `net_cashflow = total gross + taxes − total actual contributions` and obeys
   `net_cashflow + total_contributions = total_gross + taxes`. Actual
   contributions cover both payroll and savings rows.
@@ -178,13 +189,24 @@ that is migrated and zeroed on load; the engine never reads it.
 
 Contribution rows allocate the pre-spending post-tax/payroll surplus; they do
 not choose or reduce the TPAW spending plan. The engine includes contributions
-in total wealth and adds them to the balance before withdrawals, so spending
-targets stay at the original plan's targets. If planned contributions plus
-spending exceed current income, the shortfall is naturally funded by portfolio
-withdrawals (the full planned contribution still happens). There is no
-post-spending cap on contribution rows. Portfolio-funded contributions are
-allowed; the engine does not track account-level tax treatment or basis and
-does not model conversion schedules.
+in total wealth and adds them to account buckets before withdrawals, so
+spending targets stay at the original plan's targets. If planned contributions
+plus spending exceed current income, the shortfall is naturally funded by
+portfolio withdrawals (the full planned contribution still happens). There is
+no post-spending cap on contribution rows; portfolio-funded contributions are
+allowed, and conversion schedules are not modelled.
+
+In the expected run, each contribution row's actual amount is allocated to
+accounts matching its `(destination_type, owner)` pro rata by current balance;
+if all matching balances are zero, it splits equally. Expected-run spending
+targets are paid from spendable income first; any remaining shortfall is
+withdrawn pro rata across all account balances, which is also pro-rata within
+each type/owner group, and is clamped so balances never go negative. Positive
+income left after spending is deposited into taxable accounts pro rata by
+balance (equally when all taxable balances are zero), increasing their basis.
+Account balances grow by the plan's stock/bond allocation and returns; basis is
+unchanged by returns. Tax-aware withdrawal ordering is not applied. The
+Monte Carlo loop remains one aggregate balance.
 
 ### Legacy tax-deferred migration
 
@@ -224,14 +246,38 @@ owner, an old plan with multiple jobs having different schedules or raise paths
 can differ from the old per-job formula. Single-job legacy plans preserve the
 old economics exactly.
 
-### Legacy balance and current engine source
+### Legacy balance and engine source
 
-`Portfolio.current_savings_balance` is required and remains the simulation's
-starting balance and the portfolio editor's source. `accounts` validate
-contribution destinations and receive migration synthesis, but the engine still
-has one balance and does not allocate by account type or basis. Contribution
-rows are read by the simulation; `current_savings_balance` remains the only
-starting-balance source whether `accounts` is empty or populated.
+`Portfolio.current_savings_balance` is required and remains readable for older
+plans and the portfolio editor. On repository load, when the repository creates
+a plan, and in preprocessing, accounts are normalized:
+
+- **Legacy balance synthesis.** When no account has a positive balance and
+  `current_savings_balance > 0`, the legacy balance becomes a `taxable` joint
+  account with basis 0 (conservative; all withdrawals are treated as taxable
+  gains until basis is entered). If an existing zero-balance, zero-basis
+  `taxable` joint account is present, its balance is set to the legacy balance
+  and its label is left as-is instead of appending another account; otherwise
+  one unlabeled `taxable` joint account is appended. Other zero-balance
+  accounts are preserved. If any account has a positive balance, accounts are
+  the source and the legacy field is ignored. The legacy field is unchanged.
+  If all account balances are later zeroed while the legacy field remains
+  positive, a reload restores the legacy balance in an existing zero-balance,
+  zero-basis taxable joint account (or appends one if none), without adding
+  duplicate accounts.
+- **Guaranteed taxable account.** When no `taxable` account exists, append one
+  zero-balance, zero-basis `taxable` joint account so after-tax surplus has a
+  destination. This is separate from legacy-balance synthesis and does not by
+  itself trigger the legacy banner.
+
+Both normalizations are idempotent. Loading is read-only; saving a loaded plan
+persists normalized accounts, and later loads do not duplicate accounts or
+double-count balances. The expected run uses normalized accounts as its bucket
+source, including per-account type, owner, balance, and basis; its aggregate
+starting balance is the sum of account balances. The Monte Carlo loop still
+uses that aggregate as one balance. The portfolio editor currently edits only
+`current_savings_balance`; once a saved plan has positive accounts, accounts are
+the source and later legacy-field edits do not override them.
 
 ### Limitations
 

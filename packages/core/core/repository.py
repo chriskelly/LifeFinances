@@ -8,6 +8,7 @@ from typing import get_args
 
 from pydantic import ValidationError
 
+from core.accounts import normalize_portfolio_accounts
 from core.contributions import migrate_legacy_deferrals
 from core.defaults import DEFAULT_PLAN_NAME, default_plan
 from core.models import Plan
@@ -76,7 +77,10 @@ class PlanRepository:
         if row is None:
             return None
         try:
-            return _apply_legacy_deferral_migration(Plan.model_validate_json(row[0]))
+            migrated = _apply_legacy_deferral_migration(
+                Plan.model_validate_json(row[0])
+            )
+            return normalize_portfolio_accounts(migrated)
         except ValidationError as exc:
             logger.warning(
                 "Plan %s failed validation and cannot be loaded: %s", plan_id, exc
@@ -126,7 +130,9 @@ class PlanRepository:
         return {summary.id for summary in self.list_loadable()}
 
     def create(self, *, name: str) -> tuple[int, Plan]:
-        plan = default_plan().model_copy(update={"name": name})
+        plan = normalize_portfolio_accounts(
+            default_plan().model_copy(update={"name": name})
+        )
         return self._insert(plan), plan
 
     def duplicate(self, plan_id: int) -> tuple[int, Plan]:
