@@ -117,18 +117,19 @@ def test_legacy_synthesis_reuses_existing_zero_balance_joint_taxable() -> None:
         balance="0",
         basis="0",
     )
+    existing.label = "Brokerage"
     plan = make_plan(accounts=[existing], legacy_balance="100_000")
 
     normalized = synthesize_legacy_balance(plan)
 
-    assert normalized.portfolio.accounts == [
-        make_account(
-            account_type="taxable",
-            owner="joint",
-            balance="100_000",
-            basis="0",
-        )
-    ]
+    expected = make_account(
+        account_type="taxable",
+        owner="joint",
+        balance="100_000",
+        basis="0",
+    )
+    expected.label = "Brokerage"
+    assert normalized.portfolio.accounts == [expected]
 
 
 def test_legacy_synthesis_appends_when_zero_joint_taxable_has_basis() -> None:

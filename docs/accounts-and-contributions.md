@@ -249,8 +249,8 @@ old economics exactly.
 ### Legacy balance and engine source
 
 `Portfolio.current_savings_balance` is required and remains readable for older
-plans and the portfolio editor. On repository load and in preprocessing,
-accounts are normalized:
+plans and the portfolio editor. On repository load, when the repository creates
+a plan, and in preprocessing, accounts are normalized:
 
 - **Legacy balance synthesis.** When no account has a positive balance and
   `current_savings_balance > 0`, the legacy balance becomes a `taxable` joint
